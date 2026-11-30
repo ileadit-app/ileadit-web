@@ -217,6 +217,56 @@ describe("edit form: pre-filled and only changed fields are sent", () => {
   });
 });
 
+describe("buildChanges: the schedule lock", () => {
+  const base = {
+    name: "N",
+    description: "",
+    imageUrl: null,
+    backgroundImageUrl: null,
+    startValue: "2099-12-12T09:00",
+    durationValue: "7",
+  };
+  const changedSchedule = { ...base, startValue: "2099-12-20T09:00", durationValue: "20" };
+
+  it("locked: a changed start and length are never sent, whatever the form holds", () => {
+    const result = buildChanges({
+      competitionId: "c",
+      baseline: base,
+      current: changedSchedule,
+      scheduleLocked: true,
+      timeZone: "Europe/London",
+      now: new Date(),
+    });
+    expect(result.input).toBeNull();
+    expect(result.errors).toEqual({});
+  });
+
+  it("locked: other changed fields are still sent, without the schedule", () => {
+    const result = buildChanges({
+      competitionId: "c",
+      baseline: base,
+      current: { ...changedSchedule, name: "New" },
+      scheduleLocked: true,
+      timeZone: "Europe/London",
+      now: new Date(),
+    });
+    expect(result.input).toEqual({ competitionId: "c", name: "New" });
+  });
+
+  it("unlocked: the same change is sent", () => {
+    const result = buildChanges({
+      competitionId: "c",
+      baseline: base,
+      current: changedSchedule,
+      scheduleLocked: false,
+      timeZone: "Europe/London",
+      now: new Date(),
+    });
+    expect(result.input).toMatchObject({ competitionId: "c", durationDays: 20 });
+    expect(result.input?.startTime?.toISOString()).toBe("2099-12-20T09:00:00.000Z");
+  });
+});
+
 describe("edit form: checks before anything is sent", () => {
   it("rejects an empty name, a start time in the past, and a length outside 1 to 90", async () => {
     renderEditor(scheduled());
