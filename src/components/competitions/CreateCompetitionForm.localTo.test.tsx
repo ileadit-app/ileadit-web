@@ -46,7 +46,7 @@ beforeEach(() => {
 
 function fillRequiredFields() {
   fireEvent.change(screen.getByLabelText(/competition name/i), { target: { value: "Leeds step-off" } });
-  fireEvent.change(screen.getByLabelText(/^starts/i), { target: { value: "2027-06-01T09:00" } });
+  fireEvent.change(screen.getByLabelText(/^starts/i), { target: { value: "2099-06-01T09:00" } });
 }
 
 async function pickLeeds() {

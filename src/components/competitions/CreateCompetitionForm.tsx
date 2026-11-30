@@ -358,7 +358,7 @@ export function CreateCompetitionForm() {
         </div>
 
         <fieldset
-          className="space-y-4 rounded-2xl border border-border p-4"
+          className="min-w-0 space-y-4 rounded-2xl border border-border p-4"
           disabled={submitting || inviteOnly}
         >
           <legend className="px-1 text-sm font-semibold text-foreground">Local to (optional)</legend>

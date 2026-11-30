@@ -61,7 +61,7 @@ function fillRequiredFields() {
     target: { value: "Marketing team step-off" },
   });
   fireEvent.change(screen.getByLabelText(/^starts/i), {
-    target: { value: "2027-06-01T09:00" },
+    target: { value: "2099-06-01T09:00" },
   });
   // Duration (7) and time zone (browser default) already have valid values.
   tickConfirm();
@@ -286,7 +286,7 @@ describe("CreateCompetitionForm — visibility notice and confirm step (WEB-CREA
     fireEvent.change(screen.getByLabelText(/competition name/i), {
       target: { value: "Marketing team step-off" },
     });
-    setStart("2027-06-01T09:00");
+    setStart("2099-06-01T09:00");
   }
 
   it("shows the notice as plain visible text (not a tooltip), above the submit button", () => {

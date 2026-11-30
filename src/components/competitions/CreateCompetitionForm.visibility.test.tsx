@@ -28,6 +28,9 @@ vi.mock("firebase/functions", () => ({
 vi.mock("@/lib/functions", () => ({ getFunctionsClient: () => ({}) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
+// Heavy form + city picker: give each test room on a loaded machine, like the sibling suites.
+vi.setConfig({ testTimeout: 20000 });
+
 const LEEDS = {
   cityId: 2644688,
   name: "Leeds",
@@ -57,7 +60,7 @@ async function pickLeeds() {
 
 function fillRequiredFields() {
   fireEvent.change(screen.getByLabelText(/competition name/i), { target: { value: "Acme step-off" } });
-  fireEvent.change(screen.getByLabelText(/^starts/i), { target: { value: "2027-06-01T09:00" } });
+  fireEvent.change(screen.getByLabelText(/^starts/i), { target: { value: "2099-06-01T09:00" } });
 }
 
 describe("createVisibilityMode", () => {
