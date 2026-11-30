@@ -225,6 +225,12 @@ export function CompetitionEditor({
       return;
     }
 
+    // Only pictures superseded BEFORE this save was clicked are this save's to
+    // delete: their replacement (or removal) is in `input`. One that becomes
+    // superseded while the save is in flight (an upload finishing meanwhile)
+    // is still the stored picture until a later save carries its replacement.
+    const supersededAtClick = [...supersededPathsRef.current];
+
     setSaving(true);
     const outcome = await updateCompetitionDetails(input);
     setSaving(false);
@@ -244,9 +250,10 @@ export function CompetitionEditor({
         setPageError(`${SCHEDULE_LOCKED_REASON} Your other changes were saved; the start date and length were left as they were.`);
       }
       onChanged();
-      const dropped = [...supersededPathsRef.current];
-      supersededPathsRef.current.clear();
-      for (const path of dropped) void deleteCompetitionArtwork(path);
+      for (const path of supersededAtClick) {
+        supersededPathsRef.current.delete(path);
+        void deleteCompetitionArtwork(path);
+      }
       return;
     }
 

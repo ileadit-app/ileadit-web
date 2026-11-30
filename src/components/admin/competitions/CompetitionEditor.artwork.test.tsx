@@ -203,6 +203,38 @@ describe("editor: a picture it replaced or removed is deleted only after a save 
     expect(deleteCompetitionArtwork).toHaveBeenCalledTimes(1);
   });
 
+  it("an upload that finishes while an unrelated save is in flight never deletes the live picture", async () => {
+    renderEditor();
+    await uploadTile("A");
+    await saveAndWait(1);
+
+    // A name-only save goes out and stays in flight...
+    let resolveSave: (v: unknown) => void = () => {};
+    callableSpy.mockImplementationOnce(() => new Promise((r) => { resolveSave = r; }));
+    fireEvent.change(screen.getByLabelText("Competition name"), { target: { value: "Winter Wonders" } });
+    save();
+    await waitFor(() => expect(callableSpy).toHaveBeenCalledTimes(2));
+    expect(callableSpy.mock.calls[1][1]).toEqual({ competitionId: "comp-1", name: "Winter Wonders" });
+
+    // ...while picture B finishes uploading and supersedes A on screen.
+    await uploadTile("B");
+    resolveSave({ data: { ok: true } });
+    await screen.findByText("Saved.");
+    // The stored imageUrl is still A: it must not have been deleted.
+    expect(deleteCompetitionArtwork).not.toHaveBeenCalled();
+
+    // The save that actually carries B deletes A, exactly once.
+    await saveAndWait(3);
+    expect(callableSpy.mock.calls[2][1]).toEqual({ competitionId: "comp-1", imageUrl: urlOf("B") });
+    expect(deleteCompetitionArtwork).toHaveBeenCalledWith(pathOf("A"));
+    expect(deleteCompetitionArtwork).toHaveBeenCalledTimes(1);
+
+    // A later unrelated save deletes nothing more.
+    fireEvent.change(screen.getByLabelText("Competition name"), { target: { value: "Winter Walkers" } });
+    await saveAndWait(4);
+    expect(deleteCompetitionArtwork).toHaveBeenCalledTimes(1);
+  });
+
   it("replacing the picture the competition arrived with deletes nothing (its storage path is not known)", async () => {
     renderEditor();
     await uploadTile("A");
