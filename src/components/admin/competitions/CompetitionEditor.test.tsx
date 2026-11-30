@@ -1,9 +1,9 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CompetitionEditor, SCHEDULE_LOCKED_REASON, buildChanges } from "./CompetitionEditor";
 import { DELETE_LOCKED_REASON } from "./DeleteCompetitionSection";
 import { normalizeCompetition, type ManagedCompetition } from "@/lib/manageCompetitions";
-import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "@/lib/createCompetitionGuard";
+import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "@/lib/competitionScheduleRules";
 
 /**
  * The edit form and the delete section (WEB-MANAGE-COMPS-1).
@@ -148,6 +148,17 @@ describe("edit form: pre-filled and only changed fields are sent", () => {
     expect(callableSpy).toHaveBeenCalledWith("updateCompetitionDetails", { competitionId: "comp-1", description: "" });
   });
 
+  it("clearing the description sends description: \"\" (not omitted, not null), including from whitespace only", async () => {
+    renderEditor(scheduled());
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "   " } });
+    save();
+    await screen.findByText("Saved.");
+    const [, payload] = callableSpy.mock.calls[0];
+    expect(payload).toEqual({ competitionId: "comp-1", description: "" });
+    expect(payload.description).toBe("");
+    expect(payload).toHaveProperty("description");
+  });
+
   it("replacing the competition image sends the new URL only", async () => {
     renderEditor(scheduled());
     fireEvent.click(screen.getByRole("button", { name: "Upload Competition image" }));
@@ -264,6 +275,48 @@ describe("buildChanges: the schedule lock", () => {
     });
     expect(result.input).toMatchObject({ competitionId: "c", durationDays: 20 });
     expect(result.input?.startTime?.toISOString()).toBe("2099-12-20T09:00:00.000Z");
+  });
+});
+
+describe("the start passes while the form is open", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Fake only Date, so waitFor/findBy keep their real timers.
+  function openBeforeStartThenLetItPass({ alsoRename = false } = {}) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2099-12-01T09:00:00Z"));
+    renderEditor(scheduled()); // starts 2099-12-12T09:00Z
+    expect(screen.getByLabelText("Starts")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Starts"), { target: { value: "2099-12-20T10:00" } });
+    fireEvent.change(screen.getByLabelText("Length (days)"), { target: { value: "14" } });
+    if (alsoRename) {
+      fireEvent.change(screen.getByLabelText("Competition name"), { target: { value: "Winter Wonders" } });
+    }
+    // The original start (12 Dec) passes. Nothing re-renders the form after
+    // this, so the render-time "not started" is stale when Save is clicked.
+    vi.setSystemTime(new Date("2099-12-13T09:00:00Z"));
+  }
+
+  it("a save with other changes sends no startTime or durationDays, and says the schedule was left alone", async () => {
+    openBeforeStartThenLetItPass({ alsoRename: true });
+    save();
+    await screen.findByText("Saved.");
+
+    expect(callableSpy).toHaveBeenCalledTimes(1);
+    expect(callableSpy.mock.calls[0][1]).toEqual({ competitionId: "comp-1", name: "Winter Wonders" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(SCHEDULE_LOCKED_REASON);
+    // The edited schedule is gone from the form; the read-only block shows instead.
+    expect(screen.queryByLabelText("Starts")).not.toBeInTheDocument();
+    expect(screen.getByTestId("schedule-locked")).toBeInTheDocument();
+  });
+
+  it("a save that only had a schedule change sends nothing and explains why", async () => {
+    openBeforeStartThenLetItPass();
+    save();
+    expect(await screen.findByText(new RegExp(`${SCHEDULE_LOCKED_REASON.slice(0, 30)}.*Nothing was saved`))).toBeInTheDocument();
+    expect(callableSpy).not.toHaveBeenCalled();
   });
 });
 

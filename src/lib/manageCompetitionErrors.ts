@@ -1,5 +1,5 @@
 import type { FunctionsError } from "firebase/functions";
-import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "./createCompetitionGuard";
+import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "./competitionScheduleRules";
 
 /**
  * Shared failure surface for the two admin callables behind

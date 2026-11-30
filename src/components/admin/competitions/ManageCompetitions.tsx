@@ -46,7 +46,7 @@ export function ManageCompetitions() {
       </div>
 
       {notice ? (
-        <p role="status" className="mt-4 rounded-xl border border-border bg-card p-3 text-sm font-semibold text-brand-navy">
+        <p role="status" className="mt-4 rounded-xl border border-border bg-card p-3 text-sm font-semibold text-brand-navy break-words [overflow-wrap:anywhere]">
           {notice}
         </p>
       ) : null}

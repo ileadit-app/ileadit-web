@@ -74,7 +74,7 @@ export function DeleteCompetitionSection({
         </p>
       ) : confirming ? (
         <div role="alertdialog" aria-labelledby={`${headingId}-q`} aria-describedby={`${headingId}-d`} className="mt-3 rounded-2xl border border-destructive/40 bg-destructive/5 p-4">
-          <p id={`${headingId}-q`} className="font-bold text-foreground">
+          <p id={`${headingId}-q`} className="font-bold text-foreground break-words [overflow-wrap:anywhere]">
             Delete &ldquo;{name}&rdquo;?
           </p>
           <p id={`${headingId}-d`} className="mt-1 text-sm text-foreground">

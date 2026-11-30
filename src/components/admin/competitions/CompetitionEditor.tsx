@@ -1,17 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { ErrorBanner } from "@/components/auth/formFields";
 import { NumberField, TextAreaField, TextField } from "@/components/forms/fields";
 import { ArtworkUploadField } from "@/components/competitions/ArtworkUploadField";
+import { deleteCompetitionArtwork } from "@/lib/artworkUpload";
 import { BANNER_UPLOAD_GUIDANCE, LOGO_UPLOAD_GUIDANCE } from "@/lib/competitionArtwork";
 import {
   DURATION_OUT_OF_RANGE_MESSAGE,
   START_TIME_IN_PAST_MESSAGE,
   isDurationDaysInRange,
   isStartTimeInPast,
-} from "@/lib/createCompetitionGuard";
+} from "@/lib/competitionScheduleRules";
 import { DEFAULT_COMPETITION_ZONE } from "@/lib/competitionDates";
 import {
   formatLength,
@@ -171,6 +172,11 @@ export function CompetitionEditor({
   const [pageError, setPageError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Storage paths of pictures this session replaced or removed. They are only
+  // deleted once a save succeeds: the superseded object may be the picture the
+  // competition is showing right now, and a failed save or leaving the page
+  // must leave that live picture alone.
+  const supersededPathsRef = useRef<Set<string>>(new Set());
 
   const started = engineSaysStarted || hasCompetitionStarted(competition, new Date());
   const displayName = competition.name ?? "this competition";
@@ -180,23 +186,42 @@ export function CompetitionEditor({
     setSaved(false);
   }
 
+  function rememberSuperseded(path: string) {
+    supersededPathsRef.current.add(path);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setPageError(null);
     setSaved(false);
 
+    // Decided again here, at the moment of saving, not from the last render:
+    // the start can pass while the form sits open, and a schedule edited
+    // before then must not be sent after it.
+    const now = new Date();
+    const lockedNow = engineSaysStarted || hasCompetitionStarted(competition, now);
+    const scheduleEditDropped =
+      lockedNow && (values.startValue !== baseline.startValue || values.durationValue !== baseline.durationValue);
+    if (scheduleEditDropped) {
+      setValues((v) => ({ ...v, startValue: baseline.startValue, durationValue: baseline.durationValue }));
+    }
+
     const { input, errors } = buildChanges({
       competitionId: competition.id,
       baseline,
       current: values,
-      scheduleLocked: started,
+      scheduleLocked: lockedNow,
       timeZone,
-      now: new Date(),
+      now,
     });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
     if (!input) {
-      setPageError("There's nothing to save yet. Change something first.");
+      setPageError(
+        scheduleEditDropped
+          ? `${SCHEDULE_LOCKED_REASON} Nothing was saved.`
+          : "There's nothing to save yet. Change something first.",
+      );
       return;
     }
 
@@ -209,12 +234,19 @@ export function CompetitionEditor({
       // after this one, even before the refreshed list arrives.
       setBaseline({
         ...values,
+        ...(scheduleEditDropped ? { startValue: baseline.startValue, durationValue: baseline.durationValue } : {}),
         name: values.name.trim(),
         description: values.description.trim(),
       });
       setValues((v) => ({ ...v, name: v.name.trim(), description: v.description.trim() }));
       setSaved(true);
+      if (scheduleEditDropped) {
+        setPageError(`${SCHEDULE_LOCKED_REASON} Your other changes were saved; the start date and length were left as they were.`);
+      }
       onChanged();
+      const dropped = [...supersededPathsRef.current];
+      supersededPathsRef.current.clear();
+      for (const path of dropped) void deleteCompetitionArtwork(path);
       return;
     }
 
@@ -247,7 +279,7 @@ export function CompetitionEditor({
       </button>
 
       <div className="rounded-3xl border border-border bg-card p-5 sm:p-8">
-        <h2 className="text-2xl font-extrabold text-brand-navy">Edit {displayName}</h2>
+        <h2 className="text-2xl font-extrabold text-brand-navy break-words [overflow-wrap:anywhere]">Edit {displayName}</h2>
 
         {pageError ? (
           <div className="mt-4">
@@ -288,6 +320,7 @@ export function CompetitionEditor({
             draftId={competition.id}
             value={values.imageUrl}
             onChange={(url) => set("imageUrl", url)}
+            onSuperseded={rememberSuperseded}
             disabled={saving}
           />
 
@@ -298,6 +331,7 @@ export function CompetitionEditor({
             draftId={competition.id}
             value={values.backgroundImageUrl}
             onChange={(url) => set("backgroundImageUrl", url)}
+            onSuperseded={rememberSuperseded}
             disabled={saving}
           />
 

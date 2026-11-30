@@ -425,3 +425,28 @@ describe("ArtworkUploadField — accessibility of the drop zone", () => {
     );
   });
 });
+
+describe("ArtworkUploadField — onSuperseded hands the old object to the parent instead of deleting it", () => {
+  it("Remove reports the path and deletes nothing itself", async () => {
+    resolveUploadWith({
+      status: "success",
+      downloadUrl: "https://storage.example/tile.png",
+      storagePath: `competitions/${DRAFT_ID}/tile-9.png`,
+    });
+    const onChange = vi.fn();
+    const onSuperseded = vi.fn();
+    const props = { kind: "tile" as const, label: "Competition image", helperText: "h", draftId: DRAFT_ID, onChange, onSuperseded };
+    const { rerender } = render(<ArtworkUploadField {...props} value={null} />);
+
+    pick(screen.getByLabelText(/drag an image here, or browse/i), makeFile());
+    fireEvent.click(await screen.findByRole("button", { name: /use this crop/i }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("https://storage.example/tile.png"));
+    expect(onSuperseded).not.toHaveBeenCalled();
+
+    rerender(<ArtworkUploadField {...props} value="https://storage.example/tile.png" />);
+    fireEvent.click(screen.getByRole("button", { name: /remove competition image/i }));
+
+    expect(onSuperseded).toHaveBeenCalledWith(`competitions/${DRAFT_ID}/tile-9.png`);
+    expect(deleteCompetitionArtwork).not.toHaveBeenCalled();
+  });
+});
