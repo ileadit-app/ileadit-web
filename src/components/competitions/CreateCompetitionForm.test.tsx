@@ -1,6 +1,13 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateCompetitionForm } from "./CreateCompetitionForm";
+import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "@/lib/competitionScheduleRules";
+import { ENGINE_INVALID_ARGUMENT_FALLBACK_MESSAGE } from "@/lib/createCompetitionErrors";
+import {
+  VISIBILITY_CONFIRM_LABEL,
+  VISIBILITY_CONFIRM_REQUIRED_MESSAGE,
+  VISIBILITY_NOTICE_EVERYONE,
+} from "@/lib/createCompetitionVisibility";
 
 /**
  * Pins the THREE `createCompetition` wrapper outcomes named in ticket
@@ -32,6 +39,10 @@ import { CreateCompetitionForm } from "./CreateCompetitionForm";
 
 const mockCallable = vi.fn();
 
+// The create form renders the whole time-zone list, so a cold first render can pass
+// the 5s default when the full suite runs in parallel. Not a behaviour difference.
+vi.setConfig({ testTimeout: 20000 });
+
 vi.mock("firebase/functions", () => ({
   httpsCallable: () => mockCallable,
 }));
@@ -53,6 +64,27 @@ function fillRequiredFields() {
     target: { value: "2027-06-01T09:00" },
   });
   // Duration (7) and time zone (browser default) already have valid values.
+  tickConfirm();
+}
+
+function getConfirmCheckbox() {
+  return screen.getByRole("checkbox", { name: VISIBILITY_CONFIRM_LABEL });
+}
+
+function tickConfirm() {
+  fireEvent.click(getConfirmCheckbox());
+}
+
+function setStart(value: string) {
+  fireEvent.change(screen.getByLabelText(/^starts/i), { target: { value } });
+}
+
+function setTimeZone(zone: string) {
+  fireEvent.change(screen.getByLabelText(/time zone/i), { target: { value: zone } });
+}
+
+function clickCreate() {
+  fireEvent.click(screen.getByRole("button", { name: /create competition/i }));
 }
 
 beforeEach(() => {
@@ -246,5 +278,202 @@ describe("CreateCompetitionForm — image upload guidance (WEB-SPONSOR-NAME)", (
         "Logo: square, at least 512 × 512 px. It fills the round badge in the app, so the corners are trimmed; keep anything important near the middle.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("CreateCompetitionForm — visibility notice and confirm step (WEB-CREATE-GUARD, WEB-H5)", () => {
+  function typeNameAndStart() {
+    fireEvent.change(screen.getByLabelText(/competition name/i), {
+      target: { value: "Marketing team step-off" },
+    });
+    setStart("2027-06-01T09:00");
+  }
+
+  it("shows the notice as plain visible text (not a tooltip), above the submit button", () => {
+    render(<CreateCompetitionForm />);
+
+    const notice = screen.getByText(VISIBILITY_NOTICE_EVERYONE);
+    expect(notice.tagName).toBe("P");
+    expect(notice).not.toHaveAttribute("title");
+    const button = screen.getByRole("button", { name: /create competition/i });
+    expect(notice.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the confirmation starts unticked, and never uses window.confirm", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    mockCallable.mockResolvedValueOnce({ data: { competitionId: "comp_123" } });
+    render(<CreateCompetitionForm />);
+    expect((getConfirmCheckbox() as HTMLInputElement).checked).toBe(false);
+
+    fillRequiredFields();
+    clickCreate();
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/dashboard"));
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it("the submit button is disabled until the confirmation is ticked, and un-ticking disables it again", () => {
+    render(<CreateCompetitionForm />);
+    typeNameAndStart();
+
+    const button = screen.getByRole("button", { name: /create competition/i });
+    expect(button).toBeDisabled();
+    tickConfirm();
+    expect(button).toBeEnabled();
+    tickConfirm();
+    expect(button).toBeDisabled();
+  });
+
+  it("a raw form submit that bypasses the disabled button still refuses, announces why, and never calls the callable", () => {
+    render(<CreateCompetitionForm />);
+    typeNameAndStart();
+
+    const form = document.querySelector("form");
+    if (!form) throw new Error("form not found");
+    fireEvent.submit(form);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(VISIBILITY_CONFIRM_REQUIRED_MESSAGE);
+    expect(mockCallable).not.toHaveBeenCalled();
+  });
+
+  it("ticking the confirmation clears its error message", () => {
+    render(<CreateCompetitionForm />);
+    typeNameAndStart();
+    const form = document.querySelector("form");
+    if (!form) throw new Error("form not found");
+    fireEvent.submit(form);
+    expect(screen.getByText(VISIBILITY_CONFIRM_REQUIRED_MESSAGE)).toBeInTheDocument();
+
+    tickConfirm();
+    expect(screen.queryByText(VISIBILITY_CONFIRM_REQUIRED_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("the payload is unchanged by the confirm step: no visibility or confirmation field is sent", async () => {
+    mockCallable.mockResolvedValueOnce({ data: { competitionId: "comp_123" } });
+    render(<CreateCompetitionForm />);
+
+    fillRequiredFields();
+    clickCreate();
+
+    await waitFor(() => expect(mockCallable).toHaveBeenCalledTimes(1));
+    const body = mockCallable.mock.calls[0][0] as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["durationDays", "name", "startTime", "timeZone"]);
+  });
+});
+
+describe("CreateCompetitionForm — start time is judged in the competition's own zone, and re-checked at submit", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function typeName() {
+    fireEvent.change(screen.getByLabelText(/competition name/i), {
+      target: { value: "Marketing team step-off" },
+    });
+  }
+
+  it("EAST of UTC: a value that reads as future if taken as UTC but is past in Pacific/Auckland is refused", () => {
+    render(<CreateCompetitionForm />);
+    typeName();
+    setTimeZone("Pacific/Auckland");
+    // As UTC this is 10:00Z, after "now". In Auckland (UTC+13) it is 21:00Z the day before.
+    setStart("2027-01-01T10:00");
+    tickConfirm();
+    clickCreate();
+
+    expect(screen.getByText(START_TIME_IN_PAST_MESSAGE)).toBeInTheDocument();
+    expect(mockCallable).not.toHaveBeenCalled();
+  });
+
+  it("WEST of UTC: a value that reads as past if taken as UTC but is future in America/Los_Angeles is accepted", async () => {
+    mockCallable.mockResolvedValueOnce({ data: { competitionId: "comp_123" } });
+    render(<CreateCompetitionForm />);
+    typeName();
+    setTimeZone("America/Los_Angeles");
+    // As UTC this is 20:00Z the day before "now". In Los Angeles (UTC-8) it is 04:00Z, after "now".
+    setStart("2026-12-31T20:00");
+    tickConfirm();
+    clickCreate();
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pushMock).toHaveBeenCalledWith("/dashboard");
+    expect(screen.queryByText(START_TIME_IN_PAST_MESSAGE)).not.toBeInTheDocument();
+  });
+
+  it("re-checks at submit: a start that was valid when typed is refused once the clock has passed it", () => {
+    render(<CreateCompetitionForm />);
+    typeName();
+    setTimeZone("Europe/London"); // GMT in January, so wall clock equals UTC.
+    setStart("2027-01-01T01:00");
+    tickConfirm();
+
+    vi.setSystemTime(new Date("2027-01-01T02:00:00.000Z"));
+    clickCreate();
+
+    expect(screen.getByText(START_TIME_IN_PAST_MESSAGE)).toBeInTheDocument();
+    expect(mockCallable).not.toHaveBeenCalled();
+  });
+});
+
+describe("CreateCompetitionForm — engine invalid-argument refusals never show raw Firebase text", () => {
+  it("a bare invalid-argument falls back to the neutral sentence", async () => {
+    mockCallable.mockRejectedValueOnce({ code: "functions/invalid-argument", message: "Invalid request." });
+    render(<CreateCompetitionForm />);
+    fillRequiredFields();
+    clickCreate();
+
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent(ENGINE_INVALID_ARGUMENT_FALLBACK_MESSAGE);
+    expect(banner).not.toHaveTextContent("functions/invalid-argument");
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("a start-time refusal shows the same sentence as the form's own check", async () => {
+    mockCallable.mockRejectedValueOnce({
+      code: "functions/invalid-argument",
+      message: "startTime must not be in the past",
+      details: { reason: "start-time-in-past" },
+    });
+    render(<CreateCompetitionForm />);
+    fillRequiredFields();
+    clickCreate();
+
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent(START_TIME_IN_PAST_MESSAGE);
+    expect(banner).not.toHaveTextContent("functions/invalid-argument");
+  });
+
+  it("a length refusal shows the same sentence as the form's own check", async () => {
+    mockCallable.mockRejectedValueOnce({
+      code: "functions/invalid-argument",
+      message: "durationDays out of range",
+      details: { reason: "duration-out-of-range" },
+    });
+    render(<CreateCompetitionForm />);
+    fillRequiredFields();
+    clickCreate();
+
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent(DURATION_OUT_OF_RANGE_MESSAGE);
+    expect(banner).not.toHaveTextContent("functions/invalid-argument");
+  });
+
+  it("an unrecognised code never leaks the code or reason into the banner", async () => {
+    mockCallable.mockRejectedValueOnce({
+      code: "functions/internal",
+      message: "boom",
+      details: { reason: "secret-engine-reason" },
+    });
+    render(<CreateCompetitionForm />);
+    fillRequiredFields();
+    clickCreate();
+
+    const banner = await screen.findByRole("alert");
+    expect(banner).not.toHaveTextContent("functions/internal");
+    expect(banner).not.toHaveTextContent("secret-engine-reason");
   });
 });

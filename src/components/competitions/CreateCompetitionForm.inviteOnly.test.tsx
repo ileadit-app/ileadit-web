@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateCompetitionForm } from "./CreateCompetitionForm";
+import { VISIBILITY_CONFIRM_LABEL } from "@/lib/createCompetitionVisibility";
 
 /**
  * INVITE-2: the "Invite only" tick box on the create form, and its mutual
@@ -56,7 +57,14 @@ async function pickLeeds() {
   await screen.findByTestId("city-picker-selected");
 }
 
+/** Open competitions need the visibility confirmation; invite only has none. */
+function confirmVisibilityIfAsked() {
+  const box = screen.queryByRole("checkbox", { name: VISIBILITY_CONFIRM_LABEL }) as HTMLInputElement | null;
+  if (box && !box.checked) fireEvent.click(box);
+}
+
 async function submitAndGetPayload() {
+  confirmVisibilityIfAsked();
   fireEvent.click(screen.getByRole("button", { name: /create competition/i }));
   await waitFor(() => expect(createCallable).toHaveBeenCalledTimes(1));
   return createCallable.mock.calls[0][0] as Record<string, unknown>;

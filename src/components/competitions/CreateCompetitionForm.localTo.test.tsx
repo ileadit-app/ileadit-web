@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CreateCompetitionForm } from "./CreateCompetitionForm";
+import { VISIBILITY_CONFIRM_LABEL } from "@/lib/createCompetitionVisibility";
 import { LOCAL_TO_HELP_TEXT } from "@/lib/localTo";
 
 /**
@@ -58,6 +59,8 @@ async function pickLeeds() {
 }
 
 async function submitAndGetPayload() {
+  const confirm = screen.getByRole("checkbox", { name: VISIBILITY_CONFIRM_LABEL }) as HTMLInputElement;
+  if (!confirm.checked) fireEvent.click(confirm);
   fireEvent.click(screen.getByRole("button", { name: /create competition/i }));
   await waitFor(() => expect(createCallable).toHaveBeenCalledTimes(1));
   return createCallable.mock.calls[0][0] as Record<string, unknown>;
