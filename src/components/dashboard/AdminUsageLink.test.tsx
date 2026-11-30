@@ -35,6 +35,21 @@ describe("AdminUsageLink", () => {
     expect(getIdTokenResult).toHaveBeenCalledWith();
   });
 
+  it("shows the manage-competitions link beside it for the strict admin only", async () => {
+    withClaims({ admin: true });
+    render(<AdminUsageLink />);
+    const manage = await screen.findByRole("link", { name: /manage competitions/i });
+    expect(manage).toHaveAttribute("href", "/admin/competitions");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("hides the manage-competitions link from the creator-capability claim", async () => {
+    const getIdTokenResult = withClaims({ canCreateCompetitions: true });
+    render(<AdminUsageLink />);
+    await waitFor(() => expect(getIdTokenResult).toHaveBeenCalled());
+    expect(screen.queryByRole("link", { name: /manage competitions/i })).not.toBeInTheDocument();
+  });
+
   it("is hidden for the creator-capability claim alone", async () => {
     const getIdTokenResult = withClaims({ canCreateCompetitions: true });
     render(<AdminUsageLink />);
