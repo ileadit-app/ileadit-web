@@ -45,7 +45,7 @@ export default function Privacy() {
       <section className="bg-background py-12 sm:py-16">
         <div className="mx-auto max-w-3xl px-5 sm:px-6">
           <p className="text-sm font-semibold text-muted-foreground">
-            <Rich text="**Last updated:** 23 November 2026" keyPrefix="last-updated" />
+            <Rich text="**Last updated:** 30 November 2026" keyPrefix="last-updated" />
           </p>
 
           <PolicySection id="short-version" title="The short version">
@@ -177,11 +177,12 @@ export default function Privacy() {
                 "**Signing in on our website.** When you sign in on ileadit.co.uk, your browser stores a sign-in token so you stay signed in. We don't use advertising or analytics cookies on the website.",
                 `**Server logs.** Our servers record technical events, such as "player X's day was closed on date Y", so we can find and fix faults. These contain your account ID, never your step count.`,
                 "**Usage limits.** To stop abuse and automated attacks, we count how often each account uses certain features within a short time window, for example up to 30 challenges a minute. The public invite-preview page has no signed-in account, so there we count by a scrambled code made from the visitor's network address and a secret key. We don't store the address itself. These counters are deleted automatically shortly after each time window ends. We do this for security and to prevent abuse, which is our legitimate interest.",
+                "**Usage totals.** Each day we count how the game is being used overall, for example how many players were active, how many competitions are running and how many challenges were sent. These totals are numbers only: they never include anyone's step count, name, email or account ID, and a competition is only named in them once it has at least 5 members. Only the ileadit team can see them. We do this to run and improve the game, which is our legitimate interest.",
               ]}
             />
             <RichP
               keyPrefix="s2-no-analytics"
-              text="We don't use analytics or advertising tools, and there is no advertising ID in the app."
+              text="We don't use any third-party analytics or advertising tools, and there is no advertising ID in the app."
             />
           </PolicySection>
 
@@ -292,6 +293,7 @@ export default function Privacy() {
                 ["Claim to Fame trophies", "Deleted automatically after 52 weeks, or when you delete your account"],
                 ["Server logs", "30 days"],
                 ["Usage limit counters", "Deleted automatically shortly after each time window ends"],
+                ["Usage totals", "Kept as anonymous totals with no expiry (they contain no personal data)"],
                 ["Crash reports", "90 days"],
                 [
                   "Backups",

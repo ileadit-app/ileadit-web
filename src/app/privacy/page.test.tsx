@@ -82,7 +82,7 @@ describe("/privacy — approved policy (WEB-LEGAL-1)", () => {
   it("shows the approved last-updated date", () => {
     render(<Privacy />);
 
-    expect(screen.getByText(/23 november 2026/i)).toBeInTheDocument();
+    expect(screen.getByText(/30 november 2026/i)).toBeInTheDocument();
   });
 
   it("covers the iPhone app and Apple Health, and drops the Android-only scope line", () => {
@@ -242,6 +242,19 @@ describe("/privacy — approved policy (WEB-LEGAL-1)", () => {
       expect(collect).toMatch(/which is our legitimate interest/);
       expect(section(/6\. how long/i)).toHaveTextContent(
         /Usage limit counters.*Deleted automatically shortly after each time window ends/,
+      );
+    });
+
+    it("discloses the usage totals: counts only, no personal data, first-party only", () => {
+      render(<Privacy />);
+
+      const collect = section(/2\. what we collect/i).textContent ?? "";
+      expect(collect).toMatch(/Usage totals. Each day we count how the game is being used overall/);
+      expect(collect).toMatch(/never include anyone's step count, name, email or account ID/);
+      expect(collect).toMatch(/only named in them once it has at least 5 members/);
+      expect(collect).toMatch(/We don't use any third-party analytics or advertising tools/);
+      expect(section(/6\. how long/i)).toHaveTextContent(
+        /Usage totals.*Kept as anonymous totals with no expiry/,
       );
     });
 
