@@ -376,7 +376,7 @@ describe("edit form: engine refusals in plain words, next to the right field", (
       [fnError("permission-denied", "not-authorized"), /isn't allowed to do that/],
       [fnError("not-found"), /no longer exists/],
       [fnError("failed-precondition", "unavailable"), /has been hidden/],
-      [fnError("failed-precondition", "members-overlap"), /another competition at those dates\. Your changes weren't saved\./],
+      [fnError("failed-precondition", "members-overlap"), /^Some members are in another competition at those dates\. Your changes weren't saved\. Pick a start date and length that don't clash\.$/],
       [new Error("boom"), /couldn't save those changes/],
     ];
     for (const [error, expected] of cases) {
@@ -387,7 +387,7 @@ describe("edit form: engine refusals in plain words, next to the right field", (
       save();
       const banner = await screen.findByRole("alert");
       expect(banner).toHaveTextContent(expected);
-      expect(banner.textContent).not.toMatch(/functions\/|not-authorized|permission-denied|engine says no/);
+      expect(banner.textContent).not.toMatch(/functions\/|not-authorized|permission-denied|members-overlap|engine says no/);
       unmount();
     }
   });

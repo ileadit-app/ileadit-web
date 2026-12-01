@@ -18,7 +18,7 @@ import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "./com
  *   - `failed-precondition` + `already-started`          (schedule change or delete after start)
  *   - `failed-precondition` + `unavailable`              (hidden competition)
  *   - `failed-precondition` + `members-overlap`          (new dates clash with another competition a member is in)
- *   - `failed-precondition` + `has-challenges`           (delete refused; cannot happen before the start)
+ *   - `failed-precondition` + `has-challenges`           (delete refused; the engine says none can exist before the start)
  *   - `permission-denied` + `not-authorized`
  *   - `not-found`
  *

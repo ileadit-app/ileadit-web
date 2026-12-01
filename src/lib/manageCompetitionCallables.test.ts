@@ -149,7 +149,9 @@ describe("copy", () => {
       "This competition has challenges in progress, so it can't be deleted.",
     );
     const overlap = toManageCompetitionFailure(err("failed-precondition", { reason: "members-overlap" }));
-    expect(manageCompetitionFailureMessage(overlap, "save")).toMatch(/another competition at those dates\. Your changes weren't saved\./);
+    expect(manageCompetitionFailureMessage(overlap, "save")).toBe(
+      "Some members are in another competition at those dates. Your changes weren't saved. Pick a start date and length that don't clash.",
+    );
   });
 
   it("delete and save say different things for already-started", () => {
