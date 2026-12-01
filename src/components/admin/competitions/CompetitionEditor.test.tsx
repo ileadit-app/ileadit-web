@@ -376,7 +376,7 @@ describe("edit form: engine refusals in plain words, next to the right field", (
       [fnError("permission-denied", "not-authorized"), /isn't allowed to do that/],
       [fnError("not-found"), /no longer exists/],
       [fnError("failed-precondition", "unavailable"), /has been hidden/],
-      [fnError("failed-precondition", "members-overlap"), /another competition at those dates/],
+      [fnError("failed-precondition", "members-overlap"), /another competition at those dates\. Your changes weren't saved\./],
       [new Error("boom"), /couldn't save those changes/],
     ];
     for (const [error, expected] of cases) {
@@ -513,6 +513,17 @@ describe("delete before the start", () => {
     expect(screen.queryByRole("button", { name: /delete competition/i })).not.toBeInTheDocument();
     // The schedule locks with it.
     expect(screen.getByTestId("schedule-locked")).toBeInTheDocument();
+  });
+
+  it("has-challenges from the engine: says it can't be deleted, never suggests retrying", async () => {
+    callableSpy.mockRejectedValue(fnError("failed-precondition", "has-challenges"));
+    renderEditor(scheduled());
+    fireEvent.click(screen.getByRole("button", { name: /delete competition/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete it" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("This competition has challenges in progress, so it can't be deleted.");
+    expect(alert.textContent).not.toMatch(/try again|has-challenges|functions\//i);
+    expect(onDeleted).not.toHaveBeenCalled();
   });
 
   it("not-found from the engine refreshes the list", async () => {

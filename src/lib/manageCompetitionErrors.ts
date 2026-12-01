@@ -117,7 +117,7 @@ export function manageCompetitionFailureMessage(
     case "unavailable":
       return "This competition has been hidden, so it can't be changed.";
     case "members-overlap":
-      return "Some members are in another competition at those dates, so the new start date or length wasn't saved. Pick dates that don't clash.";
+      return "Some members are in another competition at those dates. Your changes weren't saved. Pick a start date and length that don't clash.";
     case "has-challenges":
       return "This competition has challenges in progress, so it can't be deleted.";
     case "not-authorized":
