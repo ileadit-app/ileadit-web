@@ -100,6 +100,8 @@ describe("toManageCompetitionFailure", () => {
   it("reads details.reason first", () => {
     expect(toManageCompetitionFailure(err("failed-precondition", { reason: "already-started" }, "unavailable"))).toMatchObject({ reason: "already-started" });
     expect(toManageCompetitionFailure(err("failed-precondition", { reason: "unavailable" }, "already-started"))).toMatchObject({ reason: "unavailable" });
+    expect(toManageCompetitionFailure(err("failed-precondition", { reason: "members-overlap" }, "already-started"))).toMatchObject({ reason: "members-overlap", field: null });
+    expect(toManageCompetitionFailure(err("failed-precondition", { reason: "has-challenges" }, "already-started"))).toMatchObject({ reason: "has-challenges", field: null });
     expect(toManageCompetitionFailure(err("permission-denied", { reason: "not-authorized" }))).toMatchObject({ reason: "not-authorized" });
     expect(toManageCompetitionFailure(err("not-found"))).toMatchObject({ reason: "not-found" });
     expect(toManageCompetitionFailure(err("unauthenticated"))).toMatchObject({ reason: "unauthenticated" });
@@ -130,11 +132,13 @@ describe("copy", () => {
       toManageCompetitionFailure(err("permission-denied", { reason: "not-authorized" }, "ENGINE-TEXT")),
       toManageCompetitionFailure(err("invalid-argument", { reason: "name-not-allowed", field: "name" }, "ENGINE-TEXT")),
       toManageCompetitionFailure(err("internal", undefined, "ENGINE-TEXT")),
+      toManageCompetitionFailure(err("failed-precondition", { reason: "members-overlap" }, "ENGINE-TEXT")),
+      toManageCompetitionFailure(err("failed-precondition", { reason: "has-challenges" }, "ENGINE-TEXT")),
     ];
     for (const failure of failures) {
       for (const action of ["save", "delete"] as const) {
         const text = manageCompetitionFailureMessage(failure, action) + (manageCompetitionFieldMessage(failure) ?? "");
-        expect(text).not.toMatch(/ENGINE-TEXT|functions\/|already-started|not-authorized|name-not-allowed/);
+        expect(text).not.toMatch(/ENGINE-TEXT|functions\/|already-started|not-authorized|name-not-allowed|members-overlap|has-challenges/);
       }
     }
   });

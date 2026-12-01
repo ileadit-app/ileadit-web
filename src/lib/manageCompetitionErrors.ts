@@ -17,6 +17,8 @@ import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "./com
  *   - `invalid-argument` + `name-not-allowed`            (field in `details.field`)
  *   - `failed-precondition` + `already-started`          (schedule change or delete after start)
  *   - `failed-precondition` + `unavailable`              (hidden competition)
+ *   - `failed-precondition` + `members-overlap`          (new dates clash with another competition a member is in)
+ *   - `failed-precondition` + `has-challenges`           (delete refused; cannot happen before the start)
  *   - `permission-denied` + `not-authorized`
  *   - `not-found`
  *
@@ -30,6 +32,8 @@ export type ManageCompetitionFailureReason =
   | "name-not-allowed"
   | "already-started"
   | "unavailable"
+  | "members-overlap"
+  | "has-challenges"
   | "not-authorized"
   | "not-found"
   | "unauthenticated"
@@ -83,6 +87,8 @@ export function toManageCompetitionFailure(error: unknown): ManageCompetitionFai
     case "functions/failed-precondition":
       if (detailReason === "already-started") return { ...base, reason: "already-started", field: null };
       if (detailReason === "unavailable") return { ...base, reason: "unavailable", field: null };
+      if (detailReason === "members-overlap") return { ...base, reason: "members-overlap", field: null };
+      if (detailReason === "has-challenges") return { ...base, reason: "has-challenges", field: null };
       return { ...base, reason: "unknown", field: null };
     case "functions/permission-denied":
       return { ...base, reason: "not-authorized", field: null };
@@ -110,6 +116,10 @@ export function manageCompetitionFailureMessage(
         : "This competition has already started, so its start date and length can't be changed. Your changes weren't saved.";
     case "unavailable":
       return "This competition has been hidden, so it can't be changed.";
+    case "members-overlap":
+      return "Some members are in another competition at those dates, so the new start date or length wasn't saved. Pick dates that don't clash.";
+    case "has-challenges":
+      return "This competition has challenges in progress, so it can't be deleted.";
     case "not-authorized":
       return "This account isn't allowed to do that.";
     case "not-found":

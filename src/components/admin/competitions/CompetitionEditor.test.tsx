@@ -376,6 +376,7 @@ describe("edit form: engine refusals in plain words, next to the right field", (
       [fnError("permission-denied", "not-authorized"), /isn't allowed to do that/],
       [fnError("not-found"), /no longer exists/],
       [fnError("failed-precondition", "unavailable"), /has been hidden/],
+      [fnError("failed-precondition", "members-overlap"), /another competition at those dates/],
       [new Error("boom"), /couldn't save those changes/],
     ];
     for (const [error, expected] of cases) {
