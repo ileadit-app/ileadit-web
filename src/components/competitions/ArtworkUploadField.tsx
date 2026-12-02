@@ -54,6 +54,7 @@ export function ArtworkUploadField({
   draftId,
   value,
   onChange,
+  onSuperseded,
   disabled,
 }: {
   kind: ArtworkKind;
@@ -64,6 +65,15 @@ export function ArtworkUploadField({
   draftId: string;
   value: string | null;
   onChange: (url: string | null) => void;
+  /**
+   * When given, the field does NOT delete the object a replace or Remove
+   * supersedes. It hands the storage path to this callback instead, and the
+   * parent deletes it once the change that dropped it has been saved. Used by
+   * the admin editor, where the form stays mounted after a save and the
+   * superseded object may be the picture the competition is currently showing.
+   * Without it (the create flow) the field deletes immediately, as before.
+   */
+  onSuperseded?: (storagePath: string) => void;
   disabled?: boolean;
 }) {
   const inputId = useId();
@@ -92,6 +102,11 @@ export function ArtworkUploadField({
 
   const busy = phase.name === "uploading" || phase.name === "preparing";
   const inputsDisabled = disabled || busy;
+
+  function discardSuperseded(path: string) {
+    if (onSuperseded) onSuperseded(path);
+    else void deleteCompetitionArtwork(path);
+  }
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -190,7 +205,7 @@ export function ArtworkUploadField({
     uploadedPathRef.current = outcome.storagePath;
     setPhase({ name: "idle" });
     onChange(outcome.downloadUrl);
-    if (supersededPath) void deleteCompetitionArtwork(supersededPath);
+    if (supersededPath) discardSuperseded(supersededPath);
   }
 
   function handleRemove() {
@@ -200,7 +215,7 @@ export function ArtworkUploadField({
     setNotice(null);
     onChange(null);
     if (inputRef.current) inputRef.current.value = "";
-    if (path) void deleteCompetitionArtwork(path);
+    if (path) discardSuperseded(path);
   }
 
   const statusText =

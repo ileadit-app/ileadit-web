@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ListChecks, RefreshCw } from "lucide-react";
 import { DEFAULT_RANGE, RANGE_KEYS, buildModel, type RangeKey } from "@/lib/usageMetrics";
 import { useUsageMetrics } from "@/lib/useUsageMetrics";
 import { UsageBanner, UsageContent, UsageLastRun, UsageMeta, UsageNotes } from "./UsageView";
@@ -30,7 +31,16 @@ export function UsageDashboard() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
-      <h1 className="text-3xl font-extrabold text-brand-navy sm:text-4xl">Usage</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold text-brand-navy sm:text-4xl">Usage</h1>
+        <Link
+          href="/admin/competitions"
+          className={`${BUTTON} border-border bg-card text-brand-navy hover:border-brand-navy/40`}
+        >
+          <ListChecks className="size-4" aria-hidden="true" />
+          Manage competitions
+        </Link>
+      </div>
       {model ? <UsageMeta model={model} /> : null}
       {model ? <UsageLastRun run={model.lastRun} failed={model.failed} /> : null}
 

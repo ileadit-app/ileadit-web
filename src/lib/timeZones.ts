@@ -148,3 +148,23 @@ export function zonedWallTimeToDate(
   const offsetMs = zonedReadingAsUtcMs - utcGuessMs;
   return new Date(utcGuessMs - offsetMs);
 }
+
+/**
+ * The inverse of `zonedWallTimeToDate`: the wall-clock time a real instant
+ * reads as INSIDE `timeZone`, formatted as an `<input type="datetime-local">`
+ * value (`YYYY-MM-DDTHH:mm`). Used to pre-fill an edit form with a stored
+ * start time in the competition's own zone, not the browser's.
+ */
+export function dateToZonedDateTimeLocalValue(date: Date, timeZone: string): string {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const f = Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
+  return `${f.year}-${f.month}-${f.day}T${f.hour}:${f.minute}`;
+}

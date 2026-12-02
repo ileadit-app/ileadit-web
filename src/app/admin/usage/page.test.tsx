@@ -254,6 +254,16 @@ describe("/admin/usage: strict admin gate", () => {
   });
 });
 
+describe("/admin/usage: link to the other admin page", () => {
+  it("links to /admin/competitions from the usage page header", async () => {
+    signedIn(userWith(async () => ({ claims: { admin: true } })));
+    serveFixtureDocuments();
+    render(<AdminUsagePage />);
+    await screen.findByRole("heading", { name: "Usage" });
+    expect(screen.getByRole("link", { name: /manage competitions/i })).toHaveAttribute("href", "/admin/competitions");
+  });
+});
+
 describe("/admin/usage: not public", () => {
   it("is marked noindex, nofollow", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { ErrorBanner } from "@/components/auth/formFields";
+import { ErrorBanner, FieldError } from "@/components/auth/formFields";
 import { NumberField, SelectField, TextAreaField, TextField, ToggleField } from "@/components/forms/fields";
 import { CityPicker } from "@/components/forms/CityPicker";
 import { ArtworkUploadField } from "./ArtworkUploadField";
@@ -15,6 +15,21 @@ import {
 } from "@/lib/competitionArtwork";
 import { SPONSOR_NAME_MAX_LENGTH, createCompetition, validateSponsorName } from "@/lib/createCompetition";
 import { createCompetitionFailureMessage } from "@/lib/createCompetitionErrors";
+import {
+  DURATION_OUT_OF_RANGE_MESSAGE,
+  START_TIME_IN_PAST_MESSAGE,
+  isDurationDaysInRange,
+  isStartTimeInPast,
+} from "@/lib/competitionScheduleRules";
+import {
+  VISIBILITY_CONFIRM_LABEL,
+  VISIBILITY_CONFIRM_REQUIRED_MESSAGE,
+  VISIBILITY_NOTICE_EVERYONE,
+  createVisibilityMode,
+  visibilityNeedsConfirmation,
+  visibilityNoticeLocal,
+  type CreateVisibilityMode,
+} from "@/lib/createCompetitionVisibility";
 import {
   DEFAULT_LOCAL_RADIUS_KM,
   LOCAL_RADIUS_OPTIONS_KM,
@@ -37,6 +52,7 @@ interface FieldErrors {
   durationDays?: string;
   timeZone?: string;
   sponsorName?: string;
+  confirm?: string;
 }
 
 /** The distance select works in strings; "25 km" <-> 25. */
@@ -79,6 +95,15 @@ const SPONSOR_NAME_HELP_TEXT =
  * `src/lib/createCompetition.ts`'s header comment). Client validation
  * failing closed here is a UX nicety, not a security or correctness
  * guarantee.
+ *
+ * WEB-CREATE-GUARD (Paul-approved, audit findings WEB-H5/WEB-M6), refreshed
+ * onto today's form: (a) the start/length checks are the SHARED rules in
+ * `competitionScheduleRules.ts`, the same module the admin editor uses, and are
+ * re-run at submit time (the page can sit open past the chosen start); (b) a
+ * visible notice says who can see the competition, and an explicit
+ * unticked-by-default confirmation (never `window.confirm`) must be ticked
+ * before the submit button enables, unless the competition is invite only. See
+ * `createCompetitionVisibility.ts` for why invite only is exempt.
  */
 export function CreateCompetitionForm() {
   const router = useRouter();
@@ -117,7 +142,24 @@ export function CreateCompetitionForm() {
   // be computed once, on mount.
   const [timeZoneOptions] = useState(() => getTimeZoneOptions());
 
-  function validate(): FieldErrors {
+  // Which visibility sentence the organiser has agreed to, or null. Held as the
+  // MODE (not a boolean) so a tick given for "everyone" is not silently
+  // carried over to "local" when the sentence changes. Unticked by default,
+  // every time: a per-creation confirmation, never a remembered setting.
+  const visibilityMode: CreateVisibilityMode = createVisibilityMode(inviteOnly, localTown !== null);
+  const needsConfirmation = visibilityNeedsConfirmation(visibilityMode);
+  const [confirmedMode, setConfirmedMode] = useState<CreateVisibilityMode | null>(null);
+  const confirmed = !needsConfirmation || confirmedMode === visibilityMode;
+  const confirmCheckboxId = useId();
+  const confirmErrorId = `${confirmCheckboxId}-error`;
+
+  /**
+   * Always re-run fresh (never memoised) and called again by `handleSubmit`
+   * right before the callable fires: a form left open past its chosen start
+   * time must be caught at submission, not only while typing. `now` is a
+   * parameter so the rule runs the same way under a fake clock.
+   */
+  function validate(now: Date = new Date()): FieldErrors {
     const errors: FieldErrors = {};
 
     const trimmedName = name.trim();
@@ -128,16 +170,23 @@ export function CreateCompetitionForm() {
     }
 
     const parts = parseDateTimeLocalValue(startTimeValue);
+    const zoneIsValid = Boolean(timeZone) && isValidTimeZone(timeZone);
     if (!parts) {
       errors.startTime = "Choose when this competition starts.";
+    } else if (zoneIsValid) {
+      // Converted IN the chosen time zone (the same conversion handleSubmit
+      // sends), never the typed digits compared naively against `now`.
+      if (isStartTimeInPast(zonedWallTimeToDate(parts, timeZone), now)) {
+        errors.startTime = START_TIME_IN_PAST_MESSAGE;
+      }
     }
 
     const durationDays = Number(durationDaysValue);
-    if (!Number.isInteger(durationDays) || durationDays <= 0) {
-      errors.durationDays = "Enter a whole number of days, at least 1.";
+    if (durationDaysValue.trim() === "" || !isDurationDaysInRange(durationDays)) {
+      errors.durationDays = DURATION_OUT_OF_RANGE_MESSAGE;
     }
 
-    if (!timeZone || !isValidTimeZone(timeZone)) {
+    if (!zoneIsValid) {
       errors.timeZone = "Choose a valid time zone.";
     }
 
@@ -146,6 +195,10 @@ export function CreateCompetitionForm() {
       errors.sponsorName = `Keep the sponsor name to ${SPONSOR_NAME_MAX_LENGTH} characters or fewer.`;
     } else if (sponsorProblem === "control-characters") {
       errors.sponsorName = "Use plain text only for the sponsor name.";
+    }
+
+    if (!confirmed) {
+      errors.confirm = VISIBILITY_CONFIRM_REQUIRED_MESSAGE;
     }
 
     return errors;
@@ -305,7 +358,7 @@ export function CreateCompetitionForm() {
         </div>
 
         <fieldset
-          className="space-y-4 rounded-2xl border border-border p-4"
+          className="min-w-0 space-y-4 rounded-2xl border border-border p-4"
           disabled={submitting || inviteOnly}
         >
           <legend className="px-1 text-sm font-semibold text-foreground">Local to (optional)</legend>
@@ -366,9 +419,44 @@ export function CreateCompetitionForm() {
           localTo={localTown ? { cityName: localTown.name, radiusKm: radiusFromLabel(localRadiusLabel) } : null}
         />
 
+        {/* WEB-CREATE-GUARD (WEB-H5): plain visible text, not a tooltip. Not
+            shown for invite only, which is not listed to anyone. */}
+        {needsConfirmation ? (
+          <div className="rounded-2xl border border-border bg-muted/40 p-4">
+            <p className="break-words text-sm font-medium text-foreground">
+              {visibilityMode === "local" && localTown
+                ? visibilityNoticeLocal(localTown.name, radiusFromLabel(localRadiusLabel))
+                : VISIBILITY_NOTICE_EVERYONE}
+            </p>
+
+            <label
+              htmlFor={confirmCheckboxId}
+              className="mt-3 flex min-h-11 items-start gap-3 text-sm text-foreground"
+            >
+              <input
+                id={confirmCheckboxId}
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => {
+                  setConfirmedMode(e.target.checked ? visibilityMode : null);
+                  if (e.target.checked) setFieldErrors((prev) => ({ ...prev, confirm: undefined }));
+                }}
+                disabled={submitting}
+                required
+                aria-describedby={fieldErrors.confirm ? confirmErrorId : undefined}
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+              />
+              <span>{VISIBILITY_CONFIRM_LABEL}</span>
+            </label>
+            {fieldErrors.confirm ? (
+              <FieldError id={confirmErrorId} message={fieldErrors.confirm} live />
+            ) : null}
+          </div>
+        ) : null}
+
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || !confirmed}
           className="mt-2 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[rgba(25,47,95,0.15)] bg-brand-gold text-base font-bold text-brand-navy transition-colors hover:bg-brand-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:cursor-not-allowed disabled:border-transparent disabled:bg-cta-disabled disabled:text-cta-disabled-foreground"
         >
           {submitting ? (

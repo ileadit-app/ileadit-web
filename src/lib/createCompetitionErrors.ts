@@ -1,4 +1,9 @@
 import type { FunctionsError } from "firebase/functions";
+import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "./competitionScheduleRules";
+
+/** Shown for any engine `invalid-argument` refusal that cannot be confidently
+ * tied to the start time or the length. Never a raw Firebase code or message. */
+export const ENGINE_INVALID_ARGUMENT_FALLBACK_MESSAGE = "We couldn't create the competition. Try again.";
 
 /**
  * Failure surface for the `createCompetition` callable (P1.3, Ivor, branch
@@ -64,26 +69,42 @@ export function toCreateCompetitionFailure(error: unknown): CreateCompetitionFai
 }
 
 /**
+ * Maps an engine `invalid-argument` refusal to the SAME sentence the form's own
+ * check shows for a past start or an out-of-range length (the sentences live in
+ * `competitionScheduleRules.ts`, shared with the admin editor). The callable's
+ * `details.reason` strings are not confirmed, so this matches defensively on
+ * the text that is present; anything else gets the neutral fallback.
+ */
+function invalidArgumentFailureMessage(failure: CreateCompetitionFailure): string {
+  const haystack = `${failure.reason ?? ""} ${failure.message}`.toLowerCase();
+  if (haystack.includes("start") || haystack.includes("past")) {
+    return START_TIME_IN_PAST_MESSAGE;
+  }
+  if (haystack.includes("duration") || haystack.includes("days")) {
+    return DURATION_OUT_OF_RANGE_MESSAGE;
+  }
+  return ENGINE_INVALID_ARGUMENT_FALLBACK_MESSAGE;
+}
+
+/**
  * Page-level copy for a `CreateCompetitionFailure`. `code` drives copy for
  * the handful of outcomes worth explaining specifically (permission,
- * validation, session expiry); everything else falls back to a generic
- * message that still SHOWS `code`/`reason` rather than hiding them, so a
- * refusal this module doesn't have bespoke copy for is still legible and
- * distinct from every other refusal, not folded into one flat sentence.
+ * validation, session expiry); everything else falls back to a fixed
+ * message. WEB-CREATE-GUARD: the raw `code`/`reason` (real Functions SDK text
+ * such as `functions/invalid-argument`) is never put on screen. It stays on the
+ * failure object for logging.
  */
 export function createCompetitionFailureMessage(failure: CreateCompetitionFailure): string {
-  const detail = [failure.code, failure.reason].filter(Boolean).join(": ");
-
   switch (failure.code) {
     case "functions/permission-denied":
       return "You don't have permission to create competitions. If you think this is wrong, email hello@ileadit.co.uk.";
     case "functions/invalid-argument":
-      return `Something about this competition isn't valid${detail ? ` (${detail})` : ""}. Check the fields above and try again.`;
+      return invalidArgumentFailureMessage(failure);
     case "functions/unauthenticated":
       return "You've been signed out. Sign in again and try creating this competition once more.";
     case "functions/resource-exhausted":
       return "You've hit a limit on your plan. Contact hello@ileadit.co.uk if you need more room.";
     default:
-      return `We couldn't create that competition${detail ? ` (${detail})` : ""}. Please try again, or email hello@ileadit.co.uk if it keeps happening.`;
+      return "We couldn't create that competition. Please try again, or email hello@ileadit.co.uk if it keeps happening.";
   }
 }
