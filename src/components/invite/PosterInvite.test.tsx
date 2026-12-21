@@ -201,6 +201,19 @@ describe("PosterSignedOut: desktop", () => {
     expect(screen.queryByTestId("invite-code")).not.toBeInTheDocument();
   });
 
+  it("with no App Store listing yet, the App Store slot says Coming soon next to the Play badge", () => {
+    view();
+    expect(screen.getByTestId("app-store-coming-soon")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeInTheDocument();
+  });
+
+  it("with no listing at all, words only: no badge, no coming-soon pill", () => {
+    urls.play = null;
+    view();
+    expect(screen.queryByTestId("app-store-coming-soon")).not.toBeInTheDocument();
+    expect(screen.queryByAltText("Get it on Google Play")).not.toBeInTheDocument();
+  });
+
   it("without a shop, the QR encodes the invite's own link", async () => {
     render(<PosterSignedOut code="AAAA2222" preview={PREVIEW} />);
     expect(await screen.findByAltText("QR code for https://ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();

@@ -133,7 +133,7 @@ function PlatformStoreArea({ platform, shareUrl }: { platform: Platform; shareUr
       </div>
       {PLAY_STORE_URL || APP_STORE_URL ? (
         <div className="flex flex-wrap items-center justify-center gap-3">
-          {APP_STORE_URL ? <AppStoreBadge /> : null}
+          <AppStoreBadge />
           <GooglePlayBadge />
         </div>
       ) : (

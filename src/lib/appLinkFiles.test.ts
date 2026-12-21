@@ -25,14 +25,13 @@ describe("apple-app-site-association", () => {
     expect(rootCopy).toBe(wellKnown);
   });
 
-  it("claims the app id and /invite/* only, with /__/* excluded", () => {
+  it("claims the app id and /invite/* ONLY (no /__/*, no catch-all)", () => {
     expect(JSON.parse(wellKnown)).toEqual({
       applinks: {
         details: [
           {
             appID: "3MRWRJHK77.com.ileadit.app",
             components: [
-              { "/": "/__/*", exclude: true, comment: expect.any(String) },
               { "/": "/invite/*", comment: expect.any(String) },
             ],
           },
