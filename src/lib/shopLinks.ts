@@ -37,6 +37,22 @@ export const SHOP_LINKS: ShopLink[] = [];
 export const SHOP_CODE_MIN_LENGTH = 4;
 export const SHOP_CODE_MAX_LENGTH = 7;
 
+/**
+ * What the invite page shows about a shop's round, whichever source it came
+ * from: the engine's `previewInvite` `shop` block (preferred) or the static
+ * `SHOP_LINKS` list (fallback). Days are `yyyy-MM-dd`.
+ */
+export interface ShopRoundInfo {
+  /** The poster's shop code, e.g. `BEAN26` (normalised). */
+  code: string;
+  shopName: string;
+  roundNumber: number;
+  roundCount: number;
+  startDay: string;
+  endDay: string;
+  status: string | null;
+}
+
 export type ShopRoundResolution =
   | { kind: "not-a-shop" }
   | {

@@ -12,7 +12,14 @@
  * live in `storeAvailabilityCopy` below.
  */
 export const PLAY_STORE_URL: string | null = "https://play.google.com/store/apps/details?id=app.ileadit";
-export const APP_STORE_URL: string | null = null; // e.g. "https://apps.apple.com/app/id..."
+/**
+ * THE one switch for the App Store. Stays `null` until Apple approves the
+ * listing. While `null`, the iPhone invite page shows "Coming soon to the App
+ * Store" in place of the badge (and still shows the invite-code panel). Set
+ * it to the listing URL, e.g. "https://apps.apple.com/app/id...", and the
+ * official badge becomes a real link everywhere: a one-line change.
+ */
+export const APP_STORE_URL: string | null = null;
 
 /**
  * One sentence about where the app can be had, derived from which URLs are

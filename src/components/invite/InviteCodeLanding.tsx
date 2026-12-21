@@ -19,6 +19,8 @@ import {
   type InvitePreviewAvailable,
 } from "@/lib/invites";
 import { StoreButtons } from "@/components/StoreButtons";
+import { PosterSignedOut, ShopRoundLine } from "./PosterInvite";
+import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { InviteQrCode } from "./InviteQrCode";
 
@@ -45,8 +47,18 @@ import { InviteQrCode } from "./InviteQrCode";
  * `competitionId` the preview resolves to — invite codes don't carry their
  * own separate membership concept, they just point at a normal competition.
  */
-export function InviteCodeLanding({ code }: { code: string }) {
-  const previewState = usePreviewInvite(code);
+export function InviteCodeLanding({
+  code,
+  shop,
+  initialPreview,
+}: {
+  code: string;
+  /** Set when the visitor came in through a shop poster link (`/invite/BEAN26`). */
+  shop?: ShopRoundInfo;
+  /** A preview the caller already fetched (the shop-code lookup): skips the second call. */
+  initialPreview?: InvitePreviewAvailable;
+}) {
+  const previewState = usePreviewInvite(code, initialPreview);
   const { status: authStatus } = useUser();
 
   if (previewState.status === "loading") {
@@ -62,10 +74,19 @@ export function InviteCodeLanding({ code }: { code: string }) {
   }
 
   if (authStatus === "signed-out") {
-    return <SignedOutInviteCode code={code} preview={previewState.result} />;
+    return <PosterSignedOut code={code} preview={previewState.result} shop={shop} />;
   }
 
-  return <SignedInInviteCode code={code} preview={previewState.result} />;
+  return (
+    <>
+      {shop ? (
+        <div className="mx-auto max-w-lg px-5 pt-8 text-center sm:px-6">
+          <ShopRoundLine shop={shop} />
+        </div>
+      ) : null}
+      <SignedInInviteCode code={code} preview={previewState.result} />
+    </>
+  );
 }
 
 /* ------------------------------------------------------------------ *
@@ -84,10 +105,13 @@ type PreviewState =
   | { status: "unavailable" }
   | { status: "available"; result: InvitePreviewAvailable };
 
-function usePreviewInvite(code: string): PreviewState {
-  const [state, setState] = useState<PreviewState>({ status: "loading" });
+function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): PreviewState {
+  const [state, setState] = useState<PreviewState>(
+    initial ? { status: "available", result: initial } : { status: "loading" },
+  );
 
   useEffect(() => {
+    if (initial) return;
     let cancelled = false;
 
     previewInvite(code)
@@ -116,7 +140,7 @@ function usePreviewInvite(code: string): PreviewState {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, initial]);
 
   return state;
 }
@@ -251,50 +275,6 @@ function InviteCodeBlock({ code }: { code: string }) {
   );
 }
 
-const APP_STEPS: string[] = [
-  "Get ileadit free.",
-  "Open it and set up your account.",
-  "Come back here and tap Open in the ileadit app, or enter the code in Competitions.",
-];
-
-/**
- * The three steps, sitting right under the app button. Step 1 carries the
- * store buttons from `storeLinks.ts` (no button for a store with no listing;
- * when there is no listing at all, the shared early-access sentence instead).
- */
-function AppSteps() {
-  const noStoreYet = !PLAY_STORE_URL && !APP_STORE_URL;
-  return (
-    <div className="w-full rounded-3xl border border-dashed border-border bg-muted/40 p-5 text-left">
-      <p className="text-xs font-bold uppercase tracking-wide text-coral-text">How to join</p>
-      <ol role="list" className="mt-3 space-y-3">
-        {APP_STEPS.map((title, index) => (
-          <li key={title} className="flex gap-3">
-            <span
-              aria-hidden="true"
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-navy text-sm font-bold text-on-navy-foreground"
-            >
-              {index + 1}
-            </span>
-            <div className="min-w-0 pt-0.5">
-              <p className="text-sm font-bold text-foreground">{title}</p>
-              {index === 0 ? (
-                noStoreYet ? (
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {storeAvailabilityCopy(PLAY_STORE_URL, APP_STORE_URL)}
-                  </p>
-                ) : (
-                  <StoreButtons className="mt-2" />
-                )
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 /**
  * Store buttons and wording come from `src/lib/storeLinks.ts`; no button for
  * a store that has no listing yet.
@@ -400,36 +380,6 @@ function InvitePreviewCard({
 /* ------------------------------------------------------------------ *
  * States
  * ------------------------------------------------------------------ */
-
-function SignedOutInviteCode({
-  code,
-  preview,
-}: {
-  code: string;
-  preview: InvitePreviewAvailable;
-}) {
-  const redirect = `/invite/${code}`;
-  return (
-    <InvitePreviewCard preview={preview} code={code} codeInPanel hideGetApp>
-      <InviteCodeBlock code={code} />
-      <div className="mt-2 flex w-full justify-center">
-        <OpenInAppButton code={code} primary />
-      </div>
-      <div className="mt-2 w-full">
-        <AppSteps />
-      </div>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Already playing?{" "}
-        <Link
-          href={`/login?redirect=${encodeURIComponent(redirect)}`}
-          className="font-bold text-brand-navy underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
-        >
-          Sign in to join here.
-        </Link>
-      </p>
-    </InvitePreviewCard>
-  );
-}
 
 function SignedInInviteCode({
   code,

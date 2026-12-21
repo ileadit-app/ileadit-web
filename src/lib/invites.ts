@@ -2,6 +2,7 @@ import { httpsCallable } from "firebase/functions";
 import type { FunctionsError } from "firebase/functions";
 import { getFunctionsClient } from "./functions";
 import type { CompetitionStatus } from "./competitionDetail";
+import type { ShopRoundInfo } from "./shopLinks";
 import {
   toCompetitionMembershipFailure,
   competitionMembershipFailureMessage,
@@ -259,6 +260,52 @@ export interface InvitePreviewAvailable {
   /** Set only when `status === "active"` — "you're joining on day N". */
   dayNumber: number | null;
   playerCount: number | null;
+  /**
+   * Shop codes (engine `engine/shop-codes-1`): when `previewInvite` is called
+   * with a 4-7 character shop code and the engine knows it, the response also
+   * carries this block plus the current round's real 8-character
+   * `inviteCode`. Absent on every older engine and on ordinary invite codes.
+   * Read it through `readShopPreview`, never directly: the wire is untyped.
+   */
+  shop?: unknown;
+  inviteCode?: unknown;
+}
+
+/**
+ * The shop block of a `previewInvite` response, validated field by field, or
+ * `null` when there is no usable one (older engine, ordinary invite, or a
+ * malformed block). `null` means "use the static shop list instead".
+ */
+export function readShopPreview(
+  result: InvitePreviewAvailable,
+): { shop: ShopRoundInfo; inviteCode: string } | null {
+  const raw = result.shop;
+  if (typeof raw !== "object" || raw === null) return null;
+  const b = raw as Record<string, unknown>;
+  const inviteCode = typeof result.inviteCode === "string" ? normalizeInviteCodeInput(result.inviteCode) : "";
+  if (
+    typeof b.code !== "string" ||
+    typeof b.shopName !== "string" ||
+    typeof b.roundNumber !== "number" ||
+    typeof b.roundCount !== "number" ||
+    typeof b.startDay !== "string" ||
+    typeof b.endDay !== "string" ||
+    !isEightCharacterInviteCode(inviteCode)
+  ) {
+    return null;
+  }
+  return {
+    inviteCode,
+    shop: {
+      code: normalizeInviteCodeInput(b.code),
+      shopName: b.shopName,
+      roundNumber: b.roundNumber,
+      roundCount: b.roundCount,
+      startDay: b.startDay,
+      endDay: b.endDay,
+      status: typeof b.status === "string" ? b.status : null,
+    },
+  };
 }
 
 export interface InvitePreviewUnavailable {
