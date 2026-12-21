@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { InviteCodeLanding } from "./InviteCodeLanding";
 
 /**
@@ -53,8 +53,6 @@ vi.mock("@/lib/invites", async () => {
 });
 
 const CODE = "K7M4PQX2";
-const PLAY = "https://play.google.com/store/apps/details?id=test.ileadit";
-const APPLE = "https://apps.apple.com/app/id000";
 
 const AVAILABLE_ACTIVE = {
   available: true as const,
@@ -68,10 +66,6 @@ const AVAILABLE_ACTIVE = {
   dayNumber: 3,
   playerCount: 12,
 };
-
-function mockClipboard(writeText: ReturnType<typeof vi.fn>) {
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-}
 
 beforeEach(() => {
   urls.play = null;
