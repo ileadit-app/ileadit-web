@@ -181,6 +181,22 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // WEB-INVITE-FALLBACK-1: the app-link association files. Static files in
+      // public/ (so Firebase Hosting serves them itself and they override its
+      // auto-generated copies). The extension-less AASA has no MIME type of
+      // its own, so Content-Type is pinned here (and mirrored in
+      // firebase.json, which is what applies on the real host).
+      ...[
+        "/.well-known/apple-app-site-association",
+        "/apple-app-site-association",
+        "/.well-known/assetlinks.json",
+      ].map((source) => ({
+        source,
+        headers: [
+          { key: "Content-Type", value: "application/json" },
+          { key: "Cache-Control", value: "public, max-age=300" },
+        ],
+      })),
     ];
   },
 };

@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appID": "3MRWRJHK77.com.ileadit.app",
+        "components": [
+          { "/": "/__/*", "exclude": true, "comment": "Firebase Auth helper paths stay in the browser" },
+          { "/": "/invite/*", "comment": "Poster and shared invite links open the app" }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.ileadit",
+      "sha256_cert_fingerprints": [
+        "EB:36:AA:47:BC:24:F3:55:CF:E4:23:0D:E9:DB:8C:2F:7B:3A:30:AB:72:5E:35:3A:76:DF:09:67:EC:15:7D:C5",
+        "24:9F:06:0D:56:DB:9E:D3:80:AB:26:01:2F:82:5F:32:FC:AF:8F:8E:CF:51:65:4E:0A:42:7D:C5:9A:50:6A:4D"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ileadit.android",
+      "sha256_cert_fingerprints": [
+        "EB:36:AA:47:BC:24:F3:55:CF:E4:23:0D:E9:DB:8C:2F:7B:3A:30:AB:72:5E:35:3A:76:DF:09:67:EC:15:7D:C5"
+      ]
+    }
+  }
+]
