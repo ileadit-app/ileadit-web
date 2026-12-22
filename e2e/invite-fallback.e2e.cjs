@@ -14,6 +14,7 @@
  * only), so no engine is needed. Everything else is the real page, CSP and all.
  */
 const path = require("node:path");
+const QRCode = require("qrcode");
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 
 const BASE = process.env.BASE_URL || "http://localhost:3417";
@@ -55,13 +56,51 @@ const shopAnswer = (status) => ({
   },
 });
 
+/** Hostile text, long enough to push the page sideways if it did not wrap. */
+const NASTY = `"'><img src=x onerror="alert(1)"><script>alert(1)</script>../../` + "W".repeat(300);
+const nastyAnswer = () => {
+  const answer = shopAnswer("active");
+  answer.competitionName = answer.description = answer.shop.shopName = NASTY;
+  return answer;
+};
+const LOOKUP_FAILS = () => {
+  throw new Error("lookup fails");
+};
+
 const STATES = [
   { name: "iphone", ua: UA.iphone, code: "BEAN26", answer: () => shopAnswer("active") },
   { name: "android", ua: UA.android, code: "BEAN26", answer: () => shopAnswer("active") },
   { name: "desktop", ua: UA.desktop, code: "BEAN26", answer: () => shopAnswer("active") },
   { name: "finished", ua: UA.iphone, code: "BEAN26", answer: () => shopAnswer("finished") },
   { name: "plain-invite-iphone", ua: UA.iphone, code: "AAAA2222", answer: () => PREVIEW },
+  // Behaviour only below: no round 2 picture to compare with.
+  { name: "hostile-iphone", ua: UA.iphone, code: "BEAN26", path: "%22..%2FBEAN26%3E", answer: nastyAnswer },
+  { name: "hostile-desktop", ua: UA.desktop, code: "BEAN26", path: "%22..%2FBEAN26%3E", answer: nastyAnswer },
+  { name: "shop-finished-reason", ua: UA.iphone, code: "BEAN26", answer: () => ({ available: false, reason: "shop-finished" }) },
+  { name: "unknown-shop-code", ua: UA.iphone, code: "NPE99", answer: () => ({ available: false, reason: "unavailable" }) },
+  { name: "unrecognised-code", ua: UA.iphone, code: "NOTAREALCODE", path: "%3Cscript%3Ealert(1)%3C%2Fscript%3E", answer: () => PREVIEW },
+  { name: "failed-lookup", ua: UA.iphone, code: "BEAN26", answer: LOOKUP_FAILS },
 ];
+const SHOP_LINK = "https://ileadit.co.uk/invite/BEAN26";
+
+/** Reads the DRAWN QR back, module by module, and compares it with the QR of `expected`. */
+async function qrDraws(img, expected) {
+  const { size, data } = QRCode.create(expected).modules;
+  const drawn = await img.evaluate((node, n) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = node.naturalWidth;
+    canvas.height = node.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(node, 0, 0);
+    const step = node.naturalWidth / (n + 2); // One module of margin each side.
+    const bits = [];
+    for (let row = 0; row < n; row++)
+      for (let col = 0; col < n; col++)
+        bits.push(ctx.getImageData((col + 1.5) * step, (row + 1.5) * step, 1, 1).data[0] < 128 ? 1 : 0);
+    return bits;
+  }, size);
+  return drawn.length === data.length && drawn.every((bit, i) => bit === Number(data[i]));
+}
 
 const results = [];
 function check(label, ok, extra = "") {
@@ -79,6 +118,11 @@ async function openState(browser, state, viewportName) {
   });
   const page = await context.newPage();
   const cspViolations = [];
+  const dialogs = [];
+  page.on("dialog", (d) => {
+    dialogs.push(d.message());
+    void d.dismiss();
+  });
   page.on("console", (m) => {
     if (/content security policy/i.test(m.text())) cspViolations.push(m.text());
   });
@@ -90,18 +134,24 @@ async function openState(browser, state, viewportName) {
     };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     const sent = JSON.parse(route.request().postData() || "{}").data?.code;
-    const body =
-      String(sent).replace(/[^A-Za-z0-9]/g, "").toUpperCase() === state.code
-        ? { result: state.answer() }
-        : { result: { available: false } };
+    let status = 200;
+    let body = { result: { available: false } };
+    if (String(sent).replace(/[^A-Za-z0-9]/g, "").toUpperCase() === state.code) {
+      try {
+        body = { result: state.answer() };
+      } catch {
+        status = 500;
+        body = { error: { status: "INTERNAL", message: "INTERNAL" } };
+      }
+    }
     return route.fulfill({
-      status: 200,
+      status,
       headers: { ...cors, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
   });
-  await page.goto(`${BASE}/invite/${state.code}`, { waitUntil: "networkidle" });
-  return { context, page, cspViolations };
+  await page.goto(`${BASE}/invite/${state.path || state.code}`, { waitUntil: "networkidle" });
+  return { context, page, cspViolations, dialogs };
 }
 
 (async () => {
@@ -109,8 +159,8 @@ async function openState(browser, state, viewportName) {
   try {
     for (const state of STATES) {
       for (const viewportName of ["phone", "desktop"]) {
-        const { context, page, cspViolations } = await openState(browser, state, viewportName);
-        await page.locator("h1").first().waitFor();
+        const { context, page, cspViolations, dialogs } = await openState(browser, state, viewportName);
+        await page.locator("h1").first().waitFor({ timeout: 15000 });
         await page.waitForTimeout(400);
         const shot = path.join(SHOT_DIR, `${state.name}-${viewportName === "phone" ? "390x844" : "1440x900"}.png`);
         await page.screenshot({ path: shot, fullPage: true });
@@ -120,6 +170,8 @@ async function openState(browser, state, viewportName) {
         const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);
         check(`${tag}: no sideways scroll`, scrollW <= VIEWPORTS[viewportName].width, `scrollWidth ${scrollW}`);
         check(`${tag}: no CSP violations`, cspViolations.length === 0, cspViolations[0] || "");
+
+        check(`${tag}: no script ran`, dialogs.length === 0, dialogs[0] || "");
 
         check(`${tag}: no site menu or site footer`, (await page.locator("nav, footer").count()) === 0);
         check(`${tag}: no sign-in link`, (await page.getByRole("link", { name: /sign in/i }).count()) === 0);
@@ -159,10 +211,43 @@ async function openState(browser, state, viewportName) {
             const img = await page.getByAltText("Get it on Google Play").evaluate((i) => i.complete && i.naturalWidth > 0);
             check(`${tag}: Play badge image loaded`, img);
           }
+          if (state.name === "android" || state.name === "desktop") {
+            const href = await page.getByRole("link", { name: "Get it on Google Play" }).getAttribute("href");
+            check(`${tag}: Play link carries the invite`, new URL(href).searchParams.get("referrer") === "invite=BEAN26", href);
+          }
+          if (state.name.startsWith("hostile")) {
+            check(`${tag}: hostile text shown as text`, (await page.locator("h1").first().textContent()).includes(NASTY));
+            check(`${tag}: no injected elements`, (await page.locator("img[src='x'], [onerror]").count()) === 0);
+            const hrefs = await page.locator("a").evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+            const allowed = (h) =>
+              h === "#main-content" || h === "/" || h === "ileadit://invite/AAAA2222" || (h.startsWith("https://play.google.com/store/apps/details?") && h.endsWith("&referrer=invite%3DBEAN26"));
+            check(`${tag}: links unchanged`, hrefs.length > 0 && hrefs.every(allowed), hrefs.join(" "));
+          }
+          if (state.name === "desktop" || state.name === "hostile-desktop") {
+            const img = page.getByAltText(/^QR code for/);
+            await img.waitFor();
+            check(`${tag}: the drawn QR is exactly the QR of ${SHOP_LINK}`, await qrDraws(img, SHOP_LINK));
+            check(`${tag}: (control) and not of another invite`, !(await qrDraws(img, SHOP_LINK.replace("BEAN26", "BEAN27"))));
+          }
+          if (state.name === "shop-finished-reason") {
+            check(`${tag}: finished state without a shop name`, /This shop's rounds have finished/.test(text) && /The rounds are done\./.test(text));
+          }
+          if (/^(unknown-shop-code|unrecognised-code|failed-lookup)$/.test(state.name)) {
+            const failed = state.name === "failed-lookup";
+            check(`${tag}: ${failed ? "error" : "not available"}, never an invitation`, (failed ? /We couldn't load this invite/ : /This invite isn't available/).test(text) && !/invited/i.test(text));
+            check(`${tag}: Try again ${failed ? "offered" : "not offered"}`, (await page.getByRole("button", { name: "Try again" }).count()) === (failed ? 1 : 0));
+          }
+          if (state.name === "failed-lookup") {
+            state.answer = () => shopAnswer("active");
+            await page.getByRole("button", { name: "Try again" }).click();
+            await page.getByRole("heading", { name: /The Bean Counter/ }).waitFor();
+            check(`${tag}: Try again recovers`, true);
+            state.answer = LOOKUP_FAILS;
+          }
           if (state.name === "desktop") {
             const qr = page.getByAltText(/^QR code for https:\/\/ileadit\.co\.uk\/invite\/BEAN26$/);
             await qr.waitFor();
-            check(`${tag}: QR encodes the shop link`, (await qr.count()) === 1);
+            check(`${tag}: QR is labelled with the shop link`, (await qr.count()) === 1);
             check(`${tag}: Play badge and Open it shown, no code panel`, (await page.getByRole("link", { name: "Get it on Google Play" }).count()) === 1 && (await page.getByRole("link", { name: "Already have ileadit? Open it" }).count()) === 1 && (await page.getByTestId("invite-code").count()) === 0);
             check(`${tag}: App Store shown as coming soon`, /Coming soon to the\s+App Store/i.test(text));
           }
