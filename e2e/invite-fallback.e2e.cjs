@@ -33,13 +33,13 @@ const PREVIEW = {
   available: true,
   competitionId: "comp1",
   competitionName: "Weekly Coffee Cup",
-  description: "Win a free coffee",
+  description: "A week of free coffee",
   startDate: "2027-01-11",
   endDate: "2027-01-17",
   durationDays: 7,
   status: "active",
   dayNumber: 2,
-  playerCount: 12,
+  playerCount: 214,
 };
 const shopAnswer = (status) => ({
   ...PREVIEW,
@@ -110,7 +110,7 @@ async function openState(browser, state, viewportName) {
     for (const state of STATES) {
       for (const viewportName of ["phone", "desktop"]) {
         const { context, page, cspViolations } = await openState(browser, state, viewportName);
-        await page.locator("h1, [role=status]").first().waitFor();
+        await page.locator("h1").first().waitFor();
         await page.waitForTimeout(400);
         const shot = path.join(SHOT_DIR, `${state.name}-${viewportName === "phone" ? "390x844" : "1440x900"}.png`);
         await page.screenshot({ path: shot, fullPage: true });
@@ -135,6 +135,9 @@ async function openState(browser, state, viewportName) {
             check(`${tag}: scan-any-day note`, /Days before you join score 0\./.test(text));
             const codeText = (await page.getByTestId("invite-code").innerText()).trim();
             check(`${tag}: code panel shows the code`, codeText === (state.name === "iphone" ? "BEAN26" : "AAAA2222"), codeText);
+            const codeBox = await page.getByTestId("invite-code").boundingBox();
+            const copyBox = await page.getByRole("button", { name: /copy code/i }).boundingBox();
+            check(`${tag}: Copy code sits beside the code`, copyBox.x >= codeBox.x + codeBox.width && copyBox.y < codeBox.y + codeBox.height);
             await page.getByRole("button", { name: /copy code/i }).click();
             await page.getByRole("button", { name: "Copied" }).waitFor();
             const clip = await page.evaluate(() => navigator.clipboard.readText());
@@ -144,9 +147,9 @@ async function openState(browser, state, viewportName) {
             console.log(`shot  ${shot2}`);
             if (state.name === "iphone") {
               check(`${tag}: shop and round line`, /The Bean Counter/.test(text) && /Round 2 of 3 · Mon 11 to Sun 17 Jan/i.test(text));
-              check(`${tag}: prize and player count`, /this round's prize/i.test(text) && /Win a free coffee/.test(text) && /12 players in this round/.test(text));
+              check(`${tag}: prize and player count`, /this round's prize/i.test(text) && /A week of free coffee/.test(text) && /214 players in this round/.test(text));
             } else {
-              check(`${tag}: competition wording, no shop round or prize ticket`, /12 players in this competition/.test(text) && !/prize/i.test(text) && !/round/i.test(text));
+              check(`${tag}: competition wording, no shop round or prize ticket`, /214 players in this competition/.test(text) && !/prize/i.test(text) && !/round/i.test(text));
             }
           }
           if (state.name === "android") {
