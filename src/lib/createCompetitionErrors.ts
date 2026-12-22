@@ -34,6 +34,8 @@ export interface CreateCompetitionFailure {
   code: FunctionsError["code"] | null;
   /** Verbatim `details.reason`, if the callable sent one. Never guessed. */
   reason: string | null;
+  /** Verbatim `details.field`: the input a word-filter refusal is about. */
+  field: string | null;
   message: string;
   /** The original error, for logging — never swallow it. */
   cause: unknown;
@@ -54,15 +56,17 @@ export function toCreateCompetitionFailure(error: unknown): CreateCompetitionFai
     return {
       code: null,
       reason: null,
+      field: null,
       message: error instanceof Error ? error.message : "Something went wrong creating that competition.",
       cause: error,
     };
   }
 
-  const details = error.details as { reason?: unknown } | undefined;
+  const details = error.details as { reason?: unknown; field?: unknown } | undefined;
   return {
     code: error.code,
     reason: typeof details?.reason === "string" ? details.reason : null,
+    field: typeof details?.field === "string" ? details.field : null,
     message: error.message,
     cause: error,
   };
@@ -86,6 +90,34 @@ function invalidArgumentFailureMessage(failure: CreateCompetitionFailure): strin
   return ENGINE_INVALID_ARGUMENT_FALLBACK_MESSAGE;
 }
 
+const NAME_NOT_ALLOWED_MESSAGE = "That text is not allowed. Try different wording.";
+export const TEAM_NAME_NOT_ALLOWED_MESSAGE = "That team name is not allowed. Try a different one.";
+
+/** The 0-based team a word-filter refusal is about, or null when the refusal
+ * is about something else. */
+export function refusedTeamNameIndex(failure: CreateCompetitionFailure): number | null {
+  if (failure.reason !== "name-not-allowed") return null;
+  const match = /^teams\.(\d+)\.name$/.exec(failure.field ?? "");
+  return match ? Number(match[1]) : null;
+}
+
+/** Refusals the engine names with a `details.reason`. Checked before `code`,
+ * because several share a code with an unrelated refusal. */
+function namedReasonMessage(failure: CreateCompetitionFailure): string | null {
+  switch (failure.reason) {
+    case "teams-disabled":
+      return "Team competitions aren't available yet. Choose Individual to create this competition now.";
+    case "too-many-teams":
+      return "That's too many teams. Remove some and try again.";
+    case "team-prize-not-allowed":
+      return "Team competitions can't have a prize.";
+    case "name-not-allowed":
+      return refusedTeamNameIndex(failure) === null ? NAME_NOT_ALLOWED_MESSAGE : TEAM_NAME_NOT_ALLOWED_MESSAGE;
+    default:
+      return null;
+  }
+}
+
 /**
  * Page-level copy for a `CreateCompetitionFailure`. `code` drives copy for
  * the handful of outcomes worth explaining specifically (permission,
@@ -95,6 +127,9 @@ function invalidArgumentFailureMessage(failure: CreateCompetitionFailure): strin
  * failure object for logging.
  */
 export function createCompetitionFailureMessage(failure: CreateCompetitionFailure): string {
+  const named = namedReasonMessage(failure);
+  if (named) return named;
+
   switch (failure.code) {
     case "functions/permission-denied":
       return "You don't have permission to create competitions. If you think this is wrong, email hello@ileadit.co.uk.";

@@ -14,7 +14,20 @@ import {
   createDraftCompetitionId,
 } from "@/lib/competitionArtwork";
 import { SPONSOR_NAME_MAX_LENGTH, createCompetition, validateSponsorName } from "@/lib/createCompetition";
-import { createCompetitionFailureMessage } from "@/lib/createCompetitionErrors";
+import {
+  TEAM_NAME_NOT_ALLOWED_MESSAGE,
+  createCompetitionFailureMessage,
+  refusedTeamNameIndex,
+} from "@/lib/createCompetitionErrors";
+import {
+  initialTeamDrafts,
+  isTeamsEnabled,
+  teamCountError,
+  toTeamInputs,
+  validateTeamDrafts,
+  type TeamDraft,
+} from "@/lib/teams";
+import { CompetitionFormatField, TeamsEditor, type CompetitionFormat } from "./TeamsEditor";
 import {
   DURATION_OUT_OF_RANGE_MESSAGE,
   START_TIME_IN_PAST_MESSAGE,
@@ -53,6 +66,7 @@ interface FieldErrors {
   timeZone?: string;
   sponsorName?: string;
   confirm?: string;
+  teamCount?: string;
 }
 
 /** The distance select works in strings; "25 km" <-> 25. */
@@ -132,6 +146,21 @@ export function CreateCompetitionForm() {
    */
   const [draftId] = useState(() => createDraftCompetitionId());
 
+  // WEB-TEAMS-PORTAL-1. The draft teams survive a switch back to Individual but
+  // are only checked and sent while Teams is chosen. With the flag off there is
+  // no choice to make, so this can only ever be "individual".
+  const [format, setFormat] = useState<CompetitionFormat>("individual");
+  const [teamDrafts, setTeamDrafts] = useState<TeamDraft[]>(initialTeamDrafts);
+  const [showTeamErrors, setShowTeamErrors] = useState(false);
+  /** A name the engine's word filter refused: shown until that name changes. */
+  const [refusedTeam, setRefusedTeam] = useState<{ key: number; name: string } | null>(null);
+  const isTeamCompetition = isTeamsEnabled() && format === "teams";
+
+  const teamErrors: Record<number, string> = showTeamErrors ? validateTeamDrafts(teamDrafts) : {};
+  if (refusedTeam && teamDrafts.some((d) => d.key === refusedTeam.key && d.name === refusedTeam.name)) {
+    teamErrors[refusedTeam.key] ??= TEAM_NAME_NOT_ALLOWED_MESSAGE;
+  }
+
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [pageError, setPageError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -197,6 +226,11 @@ export function CreateCompetitionForm() {
       errors.sponsorName = "Use plain text only for the sponsor name.";
     }
 
+    if (isTeamCompetition) {
+      const countProblem = teamCountError(teamDrafts.length);
+      if (countProblem) errors.teamCount = countProblem;
+    }
+
     if (!confirmed) {
       errors.confirm = VISIBILITY_CONFIRM_REQUIRED_MESSAGE;
     }
@@ -210,7 +244,10 @@ export function CreateCompetitionForm() {
 
     const errors = validate();
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    setShowTeamErrors(isTeamCompetition);
+    const teamsAreValid =
+      !isTeamCompetition || Object.keys(validateTeamDrafts(teamDrafts)).length === 0;
+    if (Object.keys(errors).length > 0 || !teamsAreValid) return;
 
     const parts = parseDateTimeLocalValue(startTimeValue);
     if (!parts) return; // Unreachable — validate() above already caught this.
@@ -241,10 +278,14 @@ export function CreateCompetitionForm() {
       ...(localTown && !inviteOnly
         ? { localToCityId: localTown.cityId, localRadiusKm: radiusFromLabel(localRadiusLabel) }
         : {}),
+      ...(isTeamCompetition ? { teams: toTeamInputs(teamDrafts) } : {}),
     });
     setSubmitting(false);
 
     if (outcome.status === "failure") {
+      const refusedIndex = refusedTeamNameIndex(outcome.failure);
+      const refused = refusedIndex === null ? undefined : teamDrafts[refusedIndex];
+      if (refused) setRefusedTeam({ key: refused.key, name: refused.name });
       setPageError(createCompetitionFailureMessage(outcome.failure));
       return;
     }
@@ -257,8 +298,8 @@ export function CreateCompetitionForm() {
     // INVITE-2: an invite-only competition cannot be joined without a link,
     // so the organiser goes straight to its page, where the invite panel is
     // the first thing shown. Falls back to the dashboard if the callable did
-    // not return an id.
-    router.push(inviteOnly && outcome.competitionId ? `/competitions/${outcome.competitionId}` : "/dashboard");
+    // not return an id. A team competition goes there too, for its team links.
+    router.push((inviteOnly || isTeamCompetition) && outcome.competitionId ? `/competitions/${outcome.competitionId}` : "/dashboard");
   }
 
   return (
@@ -277,6 +318,19 @@ export function CreateCompetitionForm() {
           maxLength={NAME_MAX_LENGTH}
           placeholder="Marketing team step-off"
         />
+
+        {isTeamsEnabled() ? (
+          <CompetitionFormatField value={format} onChange={setFormat} disabled={submitting} />
+        ) : null}
+        {isTeamCompetition ? (
+          <TeamsEditor
+            drafts={teamDrafts}
+            onChange={setTeamDrafts}
+            errors={teamErrors}
+            countError={fieldErrors.teamCount}
+            disabled={submitting}
+          />
+        ) : null}
 
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField
