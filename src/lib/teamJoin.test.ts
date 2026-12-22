@@ -56,6 +56,7 @@ describe("readInviteTeams", () => {
     expect(readInviteTeams(preview({ teams: [sales, ops], teamId: "t2" }))).toEqual({
       kind: "assigned",
       team: ops,
+      teams: [sales, ops],
     });
   });
 
@@ -63,6 +64,7 @@ describe("readInviteTeams", () => {
     expect(readInviteTeams(preview({ teams: [sales], teamId: "gone" }))).toEqual({
       kind: "assigned",
       team: null,
+      teams: [sales],
     });
   });
 

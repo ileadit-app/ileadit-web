@@ -46,6 +46,8 @@ const FULL = { id: "t3", name: "Finance", colour: "#D14451", members: 10, full: 
 
 let preview: object;
 let refuse: { code: string; reason: string } | null;
+/** Set when the player is already in: the engine answers with their own team. */
+let actualTeam: string | null;
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "true");
@@ -60,6 +62,7 @@ beforeEach(() => {
   };
   preview = { teams: [SALES, OPS, FULL] };
   refuse = null;
+  actualTeam = null;
   call.mockReset();
   call.mockImplementation(async (name: string, data: { teamId?: string }) => {
     if (name === "previewInvite") {
@@ -77,7 +80,12 @@ beforeEach(() => {
         details: { reason: refuse.reason },
       });
     }
-    return { data: { competitionId: "c1", dayNumber: null, teamId: data.teamId ?? "t1" } };
+    return {
+      data: {
+        competitionId: "c1", dayNumber: null, joined: !actualTeam, alreadyMember: !!actualTeam,
+        teamId: actualTeam ?? data.teamId ?? "t1",
+      },
+    };
   });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -159,6 +167,22 @@ describe("an invite for one team", () => {
     fireEvent.click(button("Join Sales"));
     expect(await screen.findByText("You're on Sales.")).toBeInTheDocument();
     expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]);
+  });
+
+  it("tells someone already in which team they are really on", async () => {
+    actualTeam = "t2";
+    renderCode();
+    fireEvent.click(await screen.findByRole("button", { name: "Join Sales" }));
+    expect(await screen.findByText("You're on Operations.")).toBeInTheDocument();
+    expect(screen.queryByText("You're on Sales.")).toBeNull();
+  });
+
+  it("names no team rather than the wrong one when theirs is not listed", async () => {
+    actualTeam = "gone";
+    renderCode();
+    fireEvent.click(await screen.findByRole("button", { name: "Join Sales" }));
+    expect(await screen.findByText(/good luck out there/)).toBeInTheDocument();
+    expect(screen.queryByText(/You're on/)).toBeNull();
   });
 
   it("offers no join when that team is full", async () => {

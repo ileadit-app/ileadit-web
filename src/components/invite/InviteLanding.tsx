@@ -15,7 +15,7 @@ import { isDayOneOfActiveCompetition } from "@/lib/competitionDates";
 import { joinCompetition } from "@/lib/joinCompetition";
 import { competitionMembershipFailureMessage } from "@/lib/competitionMembershipErrors";
 import { isTeamsEnabled } from "@/lib/teams";
-import { toJoinableTeams, type JoinableTeam } from "@/lib/teamJoin";
+import { findJoinedTeam, toJoinableTeams, type JoinableTeam } from "@/lib/teamJoin";
 import { TeamJoin, type JoinTeam } from "@/components/teams/TeamJoin";
 import { InviteCard } from "./InvitePageShell";
 
@@ -411,7 +411,7 @@ function JoinableInvite({
   const handleTeamJoin: JoinTeam = async (team) => {
     const outcome = await joinCompetition(competitionId, team?.id);
     if (outcome.status === "success") {
-      setJoinedTeam(teams?.find((t) => t.id === outcome.result.teamId) ?? team);
+      setJoinedTeam(findJoinedTeam(teams ?? [], outcome.result.teamId, team));
       setJoined(true);
       return null;
     }

@@ -17,8 +17,9 @@ export interface JoinableTeam extends CompetitionTeam {
 }
 
 export type InviteTeams =
-  /** The invite is for one team. `team` is null if its details are missing. */
-  | { kind: "assigned"; team: JoinableTeam | null }
+  /** The invite is for one team. `team` is null if its details are missing. `teams`
+   * is every team, because someone already in may be on a different one. */
+  | { kind: "assigned"; team: JoinableTeam | null; teams: JoinableTeam[] }
   | { kind: "pick"; teams: JoinableTeam[] };
 
 /**
@@ -44,9 +45,22 @@ export function readInviteTeams(preview: InvitePreviewAvailable): InviteTeams | 
     };
   });
   if (typeof preview.teamId === "string" && preview.teamId !== "") {
-    return { kind: "assigned", team: teams.find((t) => t.id === preview.teamId) ?? null };
+    return { kind: "assigned", team: teams.find((t) => t.id === preview.teamId) ?? null, teams };
   }
   return teams.length > 0 ? { kind: "pick", teams } : null;
+}
+
+/**
+ * The team the player is really on. The engine's answer wins: someone already
+ * in keeps their own team, whatever they asked for. `null` when that team is
+ * not in our list, so the page never names the wrong one.
+ */
+export function findJoinedTeam(
+  teams: readonly JoinableTeam[],
+  teamId: string | undefined,
+  requested: JoinableTeam | null,
+): JoinableTeam | null {
+  return teamId ? (teams.find((t) => t.id === teamId) ?? null) : requested;
 }
 
 /** The same list built from a competition document. */

@@ -18,7 +18,7 @@ import {
   normalizeInviteCodeInput,
   type InvitePreviewAvailable,
 } from "@/lib/invites";
-import { readInviteTeams, type JoinableTeam } from "@/lib/teamJoin";
+import { findJoinedTeam, readInviteTeams, type JoinableTeam } from "@/lib/teamJoin";
 import { StoreButtons } from "@/components/StoreButtons";
 import { TeamJoin, type JoinTeam } from "@/components/teams/TeamJoin";
 import { PosterSignedOut, ShopRoundLine } from "./PosterInvite";
@@ -497,8 +497,7 @@ function JoinInviteCode({
     const chosenId = inviteTeams?.kind === "pick" ? team?.id : undefined;
     const outcome = await acceptInvite(code, chosenId);
     if (outcome.status === "success") {
-      const known = inviteTeams?.kind === "pick" ? inviteTeams.teams : [];
-      setJoinedTeam(known.find((t) => t.id === outcome.result.teamId) ?? team);
+      setJoinedTeam(findJoinedTeam(inviteTeams?.teams ?? [], outcome.result.teamId, team));
       setJoined(true);
       return null;
     }
