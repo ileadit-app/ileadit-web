@@ -7,6 +7,7 @@ import { metadata as pricing } from "@/app/pricing/page";
 import { metadata as privacy } from "@/app/privacy/page";
 import { metadata as support } from "@/app/support/page";
 import { metadata as terms } from "@/app/terms/page";
+import { metadata as workplace } from "@/app/workplace-step-challenge/page";
 import sitemap from "@/app/sitemap";
 import { metadata as layout } from "@/app/layout";
 
@@ -18,6 +19,7 @@ vi.mock("next/font/google", () => {
 const PAGES = {
   "/": home,
   "/pricing": pricing,
+  "/workplace-step-challenge": workplace,
   "/about": about,
   "/privacy": privacy,
   "/terms": terms,

@@ -6,6 +6,7 @@ const FOOTER_LINKS = [
   { href: "/#average", label: "Why average wins" },
   { href: "/#companies", label: "For companies" },
   { href: "/#privacy", label: "Privacy" },
+  { href: "/workplace-step-challenge", label: "Workplace step challenge" },
   { href: "/pricing", label: "Pricing" },
   { href: "/about", label: "About" },
   { href: "/download", label: "Download" },
