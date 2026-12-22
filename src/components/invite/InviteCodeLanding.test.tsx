@@ -102,7 +102,7 @@ describe("InviteCodeLanding — preview states", () => {
     expect(await screen.findByText("This invite isn't available")).toBeInTheDocument();
   });
 
-  it("MUT-INV-3: signed-out + available shows competition name, the QR for the link, and a sign-in link", async () => {
+  it("MUT-INV-3: signed-out + available shows competition name, the QR for the link, and the open-app link (no sign-in link)", async () => {
     previewInviteMock.mockResolvedValueOnce({ status: "success", result: AVAILABLE_ACTIVE });
     useUserMock.mockReturnValue({ status: "signed-out", user: null });
 
@@ -110,7 +110,11 @@ describe("InviteCodeLanding — preview states", () => {
 
     expect(await screen.findByText("Step Champs")).toBeInTheDocument();
     expect(await screen.findByAltText(/qr code for https:\/\/ileadit\.co\.uk\/invite\/K7M4PQX2/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /sign in to join here/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Already have ileadit? Open it" })).toHaveAttribute(
+      "href",
+      "ileadit://invite/K7M4PQX2",
+    );
+    expect(screen.queryByRole("link", { name: /sign in/i })).not.toBeInTheDocument();
   });
 });
 

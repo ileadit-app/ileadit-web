@@ -72,6 +72,7 @@ describe("resolveShopRound", () => {
     expect(round("BEAN26", "2027-01-25T00:30:00Z")).toEqual({
       kind: "finished",
       shopName: "Bean There",
+      totalRounds: 3,
     });
   });
 
@@ -115,6 +116,7 @@ describe("resolveShopRound", () => {
     expect(round("BEAN26", "2027-06-20T23:30:00Z", [summer])).toEqual({
       kind: "finished",
       shopName: "Bean There",
+      totalRounds: 2,
     });
   });
 
@@ -136,6 +138,7 @@ describe("resolveShopRound", () => {
     expect(round("BEAN26", "2027-01-13T12:00:00Z", [{ ...SHOP, rounds: [] }])).toEqual({
       kind: "finished",
       shopName: "Bean There",
+      totalRounds: 0,
     });
   });
 });

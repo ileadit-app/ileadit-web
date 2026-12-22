@@ -87,11 +87,40 @@ describe("PosterSignedOut: content shared by every platform", () => {
     asUserAgent(IPHONE);
     view();
     expect(screen.getByTestId("shop-round-line")).toHaveTextContent(
-      "The Bean Counter · Round 2 of 3, 11 Jan to 17 Jan",
+      "Round 2 of 3 · Mon 11 to Sun 17 Jan",
     );
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bean Counter Weekly");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("The Bean Counter");
+    expect(screen.getByText("This round's prize")).toBeInTheDocument();
     expect(screen.getByTestId("invite-prize")).toHaveTextContent("Win a free coffee");
-    expect(screen.getByTestId("invite-player-count")).toHaveTextContent("12 players joined");
+    expect(screen.getByTestId("invite-player-count")).toHaveTextContent("12 players in this round");
+  });
+
+  it("one player is a player; no prize and no count means no ticket and no line", () => {
+    asUserAgent(IPHONE);
+    const { unmount } = render(
+      <PosterSignedOut code="AAAA2222" preview={{ ...PREVIEW, playerCount: 1 }} shop={SHOP} />,
+    );
+    expect(screen.getByTestId("invite-player-count")).toHaveTextContent("1 player in this round");
+    unmount();
+    render(
+      <PosterSignedOut
+        code="AAAA2222"
+        preview={{ ...PREVIEW, description: null, playerCount: null }}
+        shop={SHOP}
+      />,
+    );
+    expect(screen.queryByText("This round's prize")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("invite-player-count")).not.toBeInTheDocument();
+  });
+
+  it("the old 'Already playing? Sign in' line is gone on phone and desktop", () => {
+    for (const ua of [IPHONE, ANDROID, DESKTOP]) {
+      asUserAgent(ua);
+      const { unmount } = view();
+      expect(screen.queryByText(/already playing/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /sign in/i })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("has the three steps and the scan-any-day note", () => {
@@ -104,7 +133,7 @@ describe("PosterSignedOut: content shared by every platform", () => {
     expect(steps).toHaveTextContent("Sign up (16+)");
     expect(steps).toHaveTextContent("You're in this week's round");
     expect(
-      screen.getByText("Scan any day and you join this week's round. Days before you join score 0."),
+      screen.getByText("Scan the poster any day and you join this week's round. Days before you join score 0."),
     ).toBeInTheDocument();
   });
 
@@ -120,7 +149,10 @@ describe("PosterSignedOut: iPhone", () => {
 
   it("with no App Store listing: 'Coming soon', no dead link, no Play badge, code panel stays", () => {
     view();
-    expect(screen.getByTestId("app-store-coming-soon")).toHaveTextContent("Coming soon to the App Store");
+    const comingSoon = screen.getByTestId("app-store-coming-soon");
+    expect(comingSoon).toHaveTextContent("Coming soon to the App Store");
+    expect(comingSoon.closest("a, button")).toBeNull();
+    expect(comingSoon.querySelector("a, button")).toBeNull();
     expect(screen.queryByRole("link", { name: "Get it on Google Play" })).not.toBeInTheDocument();
     expect(screen.getByTestId("invite-code")).toHaveTextContent("BEAN26");
   });
@@ -138,7 +170,7 @@ describe("PosterSignedOut: iPhone", () => {
 
   it("Open it uses the app deep link with the round's real invite code", () => {
     view();
-    expect(screen.getByRole("link", { name: "Open it" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Already have ileadit? Open it" })).toHaveAttribute(
       "href",
       "ileadit://invite/AAAA2222",
     );
@@ -149,9 +181,9 @@ describe("PosterSignedOut: iPhone", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     view();
     fireEvent.click(screen.getByRole("button", { name: /copy code/i }));
-    const copied = await screen.findByText("Copied");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith("BEAN26");
-    expect(copied).toHaveAttribute("role", "status");
+    expect(screen.getByRole("status")).toHaveTextContent("Copied");
   });
 
   it("a refused clipboard says so in words", async () => {
@@ -162,6 +194,8 @@ describe("PosterSignedOut: iPhone", () => {
     view();
     fireEvent.click(screen.getByRole("button", { name: /copy code/i }));
     expect(await screen.findByText(/couldn't copy/i)).toBeInTheDocument();
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
   });
 });
 
@@ -177,7 +211,7 @@ describe("PosterSignedOut: Android", () => {
     );
     expect(screen.queryByAltText("Download on the App Store")).not.toBeInTheDocument();
     expect(screen.queryByTestId("invite-code")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open it" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Already have ileadit? Open it" })).toBeInTheDocument();
   });
 
   it("with no Play listing: words, never a dead button", () => {
@@ -191,13 +225,17 @@ describe("PosterSignedOut: Android", () => {
 describe("PosterSignedOut: desktop", () => {
   beforeEach(() => asUserAgent(DESKTOP));
 
-  it("shows the QR of the shop link plus both badges, no Open-it link, no code panel", async () => {
+  it("shows the QR of the shop link plus both badges and the Open-it link, no code panel", async () => {
     urls.app = APPLE;
     view();
     expect(await screen.findByAltText("QR code for https://ileadit.co.uk/invite/BEAN26")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download on the App Store" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Open it" })).not.toBeInTheDocument();
+    expect(screen.getByText("ileadit.co.uk/invite/BEAN26")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Already have ileadit? Open it" })).toHaveAttribute(
+      "href",
+      "ileadit://invite/AAAA2222",
+    );
     expect(screen.queryByTestId("invite-code")).not.toBeInTheDocument();
   });
 
@@ -218,19 +256,32 @@ describe("PosterSignedOut: desktop", () => {
     render(<PosterSignedOut code="AAAA2222" preview={PREVIEW} />);
     expect(await screen.findByAltText("QR code for https://ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();
     expect(screen.queryByTestId("shop-round-line")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bean Counter Weekly");
+    expect(screen.getByText("Win a free coffee")).toBeInTheDocument();
+    expect(screen.queryByText(/prize/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("invite-player-count")).toHaveTextContent("12 players in this competition");
+    expect(screen.getByText("You're in the competition")).toBeInTheDocument();
     expect(screen.getByText("You can join on any day. Days before you join score 0.")).toBeInTheDocument();
   });
 });
 
 describe("FinishedShop", () => {
-  it("says the rounds are over and still offers the game", () => {
-    render(<FinishedShop shopName="The Bean Counter" />);
-    expect(
-      screen.getByRole("heading", {
-        name: "The Bean Counter's ileadit rounds have finished. Thanks for playing!",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Get the game anyway" })).toHaveAttribute("href", "/download");
+  it("says the rounds are over and still offers the game, with the visitor's own badge", () => {
+    asUserAgent(ANDROID);
+    render(<FinishedShop shopName="The Bean Counter" roundCount={3} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("This shop's rounds have finished");
+    expect(screen.getByText(/All 3 rounds at The Bean Counter are done\./)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Play anyway" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toHaveAttribute("href", PLAY);
+    expect(screen.queryByTestId("app-store-coming-soon")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Look for other competitions" })).toHaveAttribute("href", "/");
+  });
+
+  it("does not say 'All 1 rounds', and a computer gets both stores", () => {
+    asUserAgent(DESKTOP);
+    render(<FinishedShop shopName="The Bean Counter" roundCount={1} />);
+    expect(screen.getByText(/The rounds at The Bean Counter are done\./)).toBeInTheDocument();
+    expect(screen.getByTestId("app-store-coming-soon")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeInTheDocument();
   });
 });

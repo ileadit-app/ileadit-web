@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   competitionActiveTimeLabel,
   competitionScheduledTimeLabel,
+  formatWeekdayRange,
   isCompetitionStartingToday,
   isDayOneOfActiveCompetition,
 } from "./competitionDates";
@@ -249,5 +250,16 @@ describe("competitionScheduledTimeLabel", () => {
 
     process.env.TZ = "Pacific/Kiritimati";
     expect(competitionScheduledTimeLabel("2026-09-22", instant)).toBe("Starts today");
+  });
+});
+
+describe("formatWeekdayRange", () => {
+  it("names the month once inside one month, and twice across two", () => {
+    expect(formatWeekdayRange("2027-01-11", "2027-01-17")).toBe("Mon 11 to Sun 17 Jan");
+    expect(formatWeekdayRange("2026-12-28", "2027-01-03")).toBe("Mon 28 Dec to Sun 3 Jan");
+  });
+
+  it("is null for a day it cannot read, rather than showing a broken date", () => {
+    expect(formatWeekdayRange("soon", "2027-01-17")).toBeNull();
   });
 });

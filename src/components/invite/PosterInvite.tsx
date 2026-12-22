@@ -317,7 +317,7 @@ export function FinishedShop({ shopName, roundCount }: { shopName: string; round
           This shop&apos;s rounds have finished
         </h1>
         <p className="mt-2 text-pretty text-[15px] font-medium leading-relaxed text-brand-navy/80 [overflow-wrap:anywhere]">
-          {roundCount > 1 ? `All ${roundCount} rounds at ${shopName} are done.` : `The round at ${shopName} is done.`}{" "}
+          {roundCount > 1 ? `All ${roundCount} rounds at ${shopName} are done.` : `The rounds at ${shopName} are done.`}{" "}
           Thanks for stopping by, there&apos;s plenty more to play.
         </p>
       </section>

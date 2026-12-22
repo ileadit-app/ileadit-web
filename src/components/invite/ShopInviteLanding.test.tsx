@@ -27,7 +27,11 @@ vi.mock("./InviteCodeLanding", () => ({
   ),
 }));
 vi.mock("./PosterInvite", () => ({
-  FinishedShop: ({ shopName }: { shopName: string }) => <div data-testid="finished">{shopName}</div>,
+  FinishedShop: ({ shopName, roundCount }: { shopName: string; roundCount: number }) => (
+    <div data-testid="finished">
+      {shopName}|{roundCount}
+    </div>
+  ),
 }));
 
 const previewInviteMock = vi.fn();
@@ -94,7 +98,7 @@ describe("ShopInviteLanding", () => {
   it("an engine shop with status finished shows the finished state", async () => {
     previewInviteMock.mockResolvedValue(engineShop("finished"));
     render(<ShopInviteLanding code="BEAN26" />);
-    expect(await screen.findByTestId("finished")).toHaveTextContent("Engine Shop");
+    expect(await screen.findByTestId("finished")).toHaveTextContent("Engine Shop|4");
   });
 
   it("available:false falls back silently to the static list", async () => {
@@ -126,7 +130,7 @@ describe("ShopInviteLanding", () => {
     });
     previewInviteMock.mockResolvedValue({ status: "success", result: { available: false } });
     render(<ShopInviteLanding code="BEAN26" />);
-    expect(await screen.findByTestId("finished")).toHaveTextContent("Static Shop");
+    expect(await screen.findByTestId("finished")).toHaveTextContent("Static Shop|1");
   });
 
   it("an unknown 4-7 character code reaches the legacy landing unchanged", async () => {

@@ -88,7 +88,7 @@ afterEach(() => {
 describe("/invite/[code] shop link — app link (JOIN-CODE-W, WEB-INVITE-FALLBACK-1)", () => {
   it("MUT-SHOP-APP-1: the Open-it link uses the round's invite code, the code panel shows the shop code", async () => {
     await renderPage("bean26");
-    const link = await screen.findByRole("link", { name: "Open it" });
+    const link = await screen.findByRole("link", { name: "Already have ileadit? Open it" });
     expect(link).toHaveAttribute("href", "ileadit://invite/AAAA2222");
     expect(link.getAttribute("href")).not.toMatch(/bean/i);
     // The poster's own code is what an iPhone visitor carries into the app.

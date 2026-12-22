@@ -136,7 +136,7 @@ describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
     expect(await screen.findByTestId("legacy-landing")).toHaveTextContent("NOPE99");
   });
 
-  it("after the last round: friendly finished page with a /download link, no landing", async () => {
+  it("after the last round: the finished page, no landing", async () => {
     SHOP_LINKS.length = 0;
     SHOP_LINKS.push({
       ...FIXTURE_SHOP,
@@ -144,9 +144,9 @@ describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
     });
     await renderPage("BEAN26");
     expect(
-      await screen.findByText("Bean There's ileadit rounds have finished. Thanks for playing!"),
+      await screen.findByRole("heading", { name: "This shop's rounds have finished" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /get the game anyway/i })).toHaveAttribute("href", "/download");
+    expect(screen.getByText(/rounds at Bean There are done/)).toBeInTheDocument();
     expect(screen.queryByTestId("code-landing")).not.toBeInTheDocument();
     expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
   });
