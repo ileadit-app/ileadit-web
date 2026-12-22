@@ -39,7 +39,7 @@ const INVITE_LABEL_MAX_LENGTH = 40;
  * Invite list — loading/error/success, refreshable after create/revoke.
  * ------------------------------------------------------------------ */
 
-type InviteListState =
+export type InviteListState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "success"; invites: InviteSummary[] };
@@ -60,7 +60,7 @@ type InviteListState =
  * small duplication of the two-branch outcome handling is the trade-off;
  * keep both branches in sync if this shape changes.
  */
-function useInviteList(competitionId: string) {
+export function useInviteList(competitionId: string) {
   const [state, setState] = useState<InviteListState>({ status: "loading" });
 
   useEffect(() => {
@@ -192,7 +192,7 @@ function InviteStatusPill({ status }: { status: InviteStatus }) {
  * Copy-link button — brief "Copied!" confirmation, no toast library.
  * ------------------------------------------------------------------ */
 
-function CopyLinkButton({ url }: { url: string }) {
+export function CopyLinkButton({ url, teamName }: { url: string; teamName?: string }) {
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -230,6 +230,7 @@ function CopyLinkButton({ url }: { url: string }) {
           Copy link
         </>
       )}
+      {teamName ? <span className="sr-only"> for {teamName}</span> : null}
     </button>
   );
 }
@@ -242,7 +243,7 @@ function CopyLinkButton({ url }: { url: string }) {
  * not for every row up front, since QR generation isn't free.
  * ------------------------------------------------------------------ */
 
-function InviteRowQr({ code }: { code: string }) {
+export function InviteRowQr({ code, teamName }: { code: string; teamName?: string }) {
   const url = buildInviteUrl(code);
   const state = useQrDataUrl(url, 320);
 
@@ -264,7 +265,7 @@ function InviteRowQr({ code }: { code: string }) {
           URL, no source next/image can optimise. */}
       <img
         src={state.dataUrl}
-        alt={`QR code for invite ${formatInviteCodeForDisplay(code)}`}
+        alt={`QR code for ${teamName ? `${teamName}, ` : ""}invite ${formatInviteCodeForDisplay(code)}`}
         width={128}
         height={128}
         className="rounded-xl border border-border"
@@ -398,7 +399,19 @@ function InviteListSkeleton() {
 
 export function InvitePanel({ competitionId }: { competitionId: string }) {
   const { state, refresh } = useInviteList(competitionId);
+  return <InvitePanelView competitionId={competitionId} state={state} refresh={refresh} />;
+}
 
+/** The panel without its own fetch, so the team panel can share one list. */
+export function InvitePanelView({
+  competitionId,
+  state,
+  refresh,
+}: {
+  competitionId: string;
+  state: InviteListState;
+  refresh: () => Promise<void>;
+}) {
   return (
     <section className="rounded-3xl border border-border bg-background p-5 sm:p-6" aria-labelledby="invite-panel-heading">
       <h2 id="invite-panel-heading" className="text-xl font-extrabold text-foreground">

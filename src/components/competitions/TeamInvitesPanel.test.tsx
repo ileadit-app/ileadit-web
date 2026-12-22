@@ -1,0 +1,193 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { TeamInvitesPanel } from "./TeamInvitesPanel";
+
+/** Mocked at the callable boundary, so the wrappers and messages are real. */
+
+type Handler = (data: Record<string, unknown>) => unknown;
+const engine: Record<string, ReturnType<typeof vi.fn<Handler>>> = {
+  listInvites: vi.fn<Handler>(),
+  createInvite: vi.fn<Handler>(),
+  previewInvite: vi.fn<Handler>(),
+  revokeInvite: vi.fn<Handler>(),
+};
+vi.mock("firebase/functions", () => ({
+  httpsCallable: (_client: unknown, name: string) => async (data: Record<string, unknown>) => ({
+    data: await engine[name](data),
+  }),
+}));
+vi.mock("@/lib/functions", () => ({ getFunctionsClient: () => ({}) }));
+vi.mock("@/lib/qrCode", () => ({
+  useQrDataUrl: (url: string) => ({ status: "success", dataUrl: `data:image/png;base64,${btoa(url)}` }),
+}));
+
+const writeText = vi.fn();
+Object.assign(navigator, { clipboard: { writeText } });
+
+const competition = {
+  id: "comp_1",
+  status: "scheduled" as const,
+  startDate: "2099-01-04",
+  timeZone: "Europe/London",
+  teams: [
+    { id: "t1", name: "Sales", colour: "#1F7A46" },
+    { id: "t2", name: "Ops", colour: "#F8A92F" },
+  ],
+  teamSizes: { t1: 4, t2: 3 } as Record<string, number>,
+  teamRules: { minSize: 3, maxSize: 50 },
+};
+
+const invite = (code: string, extra: object = {}) => ({
+  code,
+  displayCode: `${code.slice(0, 4)}-${code.slice(4)}`,
+  url: `https://ileadit.co.uk/invite/${code}`,
+  label: null,
+  createdAt: null,
+  expiresAt: null,
+  maxUses: null,
+  useCount: 0,
+  status: "active",
+  ...extra,
+});
+
+const refusal = (code: string, reason?: string) =>
+  Object.assign(new Error("engine text"), { code: `functions/${code}`, details: reason ? { reason } : undefined });
+
+const row = (id: string) => within(screen.getByTestId(`team-${id}`));
+const createIn = (id: string) => row(id).findByRole("button", { name: /^Create invite link/ });
+
+beforeEach(() => {
+  for (const mock of Object.values(engine)) mock.mockReset();
+  engine.listInvites.mockReturnValue({ invites: [] });
+  writeText.mockReset().mockResolvedValue(undefined);
+});
+
+describe("TeamInvitesPanel", () => {
+  it("lists each team in order with its name and joined count", async () => {
+    render(<TeamInvitesPanel competition={{ ...competition, teamSizes: { t1: 50 } }} />);
+    await createIn("t1");
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Sales", "Ops"]);
+    expect(row("t1").getByText("50 joined")).toBeInTheDocument();
+    expect(row("t1").getByText("Full")).toBeInTheDocument();
+    expect(row("t2").getByText("Joined count not available")).toBeInTheDocument();
+    expect(row("t2").queryByText("Full")).toBeNull();
+  });
+
+  it("creates a link for the team on demand, then copies it and shows its QR code", async () => {
+    render(<TeamInvitesPanel competition={competition} />);
+    const button = await createIn("t2");
+    expect(engine.createInvite).not.toHaveBeenCalled();
+    engine.createInvite.mockReturnValue({ code: "K7M4PQX2", displayCode: "K7M4-PQX2", url: "x" });
+    engine.listInvites.mockReturnValue({ invites: [invite("K7M4PQX2", { label: "Ops" })] });
+    fireEvent.click(button);
+
+    expect(await row("t2").findByText("ileadit.co.uk/invite/K7M4PQX2")).toBeInTheDocument();
+    expect(engine.createInvite).toHaveBeenCalledWith({ competitionId: "comp_1", teamId: "t2", label: "Ops" });
+    expect(engine.previewInvite).not.toHaveBeenCalled();
+    expect(await createIn("t1")).toBeInTheDocument();
+
+    fireEvent.click(row("t2").getByRole("button", { name: /^Copy link.*for Ops$/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://ileadit.co.uk/invite/K7M4PQX2"));
+    fireEvent.click(row("t2").getByRole("button", { name: /^Show QR code.*for Ops$/ }));
+    expect(row("t2").getByAltText("QR code for Ops, invite K7M4-PQX2")).toHaveAttribute(
+      "src",
+      `data:image/png;base64,${btoa("https://ileadit.co.uk/invite/K7M4PQX2")}`,
+    );
+  });
+
+  it("finds each team's existing link after a reload and ignores revoked and general ones", async () => {
+    engine.listInvites.mockReturnValue({
+      invites: [invite("AAAA2222"), invite("BBBB2222"), invite("CCCC2222", { status: "revoked" })],
+    });
+    engine.previewInvite.mockImplementation(({ code }) =>
+      code === "AAAA2222" ? { available: true, teamId: "t1" } : { available: true },
+    );
+    render(<TeamInvitesPanel competition={competition} />);
+    expect(row("t1").getByText("Checking for a link…")).toBeInTheDocument();
+    expect(await row("t1").findByText("ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();
+    expect(await createIn("t2")).toBeInTheDocument();
+    expect(engine.previewInvite.mock.calls.map(([data]) => data.code)).toEqual(["AAAA2222", "BBBB2222"]);
+  });
+
+  it("uses teamId from the list when the engine sends it", async () => {
+    engine.listInvites.mockReturnValue({ invites: [invite("AAAA2222", { teamId: "t1" })] });
+    render(<TeamInvitesPanel competition={competition} />);
+    expect(await row("t1").findByText("ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();
+    expect(engine.previewInvite).not.toHaveBeenCalled();
+  });
+
+  it("never offers a duplicate link when a lookup fails, and recovers on Try again", async () => {
+    engine.listInvites.mockReturnValue({ invites: [invite("AAAA2222")] });
+    engine.previewInvite.mockImplementationOnce(() => {
+      throw refusal("unavailable");
+    });
+    render(<TeamInvitesPanel competition={competition} />);
+    expect(await screen.findByText("We couldn't load all the team links.")).toBeInTheDocument();
+    expect(row("t1").queryByRole("button")).toBeNull();
+    engine.previewInvite.mockReturnValue({ available: true, teamId: "t1" });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await row("t1").findByText("ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();
+    expect(screen.queryByText("We couldn't load all the team links.")).toBeNull();
+  });
+
+  it("recovers from a failed list", async () => {
+    engine.listInvites.mockImplementationOnce(() => {
+      throw refusal("unavailable");
+    });
+    render(<TeamInvitesPanel competition={competition} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await createIn("t1")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["resource-exhausted", undefined, /20 active links/],
+    ["resource-exhausted", "rate-limited", /wait a while/i],
+    ["failed-precondition", "team-unknown", /couldn't find that team/i],
+  ])("shows a %s %s refusal on that team's row", async (code, reason, copy) => {
+    engine.createInvite.mockImplementation(() => {
+      throw refusal(code, reason);
+    });
+    render(<TeamInvitesPanel competition={competition} />);
+    fireEvent.click(await createIn("t1"));
+    expect(await row("t1").findByRole("alert")).toHaveTextContent(copy);
+    expect(row("t2").queryByRole("alert")).toBeNull();
+    expect(await createIn("t1")).toBeEnabled();
+  });
+
+  it("hints at uneven teams only past a difference of 2", async () => {
+    const { rerender } = render(<TeamInvitesPanel competition={{ ...competition, teamSizes: { t1: 5, t2: 3 } }} />);
+    await createIn("t1");
+    expect(screen.queryByText("Teams differ in size by more than 2")).toBeNull();
+    rerender(<TeamInvitesPanel competition={{ ...competition, teamSizes: { t1: 6, t2: 3 } }} />);
+    expect(screen.getByText("Teams differ in size by more than 2")).toBeInTheDocument();
+    expect(screen.getByText(/Sales has 6 and Ops has 3/)).toBeInTheDocument();
+  });
+
+  it("after day 1 shows the locked state with no links, hint or requests", () => {
+    render(
+      <TeamInvitesPanel
+        competition={{ ...competition, status: "active", startDate: "2020-01-04", teamSizes: { t1: 9, t2: 3 } }}
+      />,
+    );
+    expect(screen.getByText("Teams are locked")).toBeInTheDocument();
+    expect(screen.getAllByText("Invite link closed")).toHaveLength(2);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText("Teams differ in size by more than 2")).toBeNull();
+    expect(engine.listInvites).not.toHaveBeenCalled();
+  });
+
+  it("locks instead of creating when the page was left open past day 1", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2027-01-04T12:00:00Z"));
+      render(<TeamInvitesPanel competition={{ ...competition, status: "active", startDate: "2027-01-04" }} />);
+      const button = await createIn("t1");
+      vi.setSystemTime(new Date("2027-01-05T12:00:00Z"));
+      fireEvent.click(button);
+      expect(screen.getByText("Teams are locked")).toBeInTheDocument();
+      expect(engine.createInvite).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

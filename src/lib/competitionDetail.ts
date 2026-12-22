@@ -12,6 +12,13 @@ import {
 import { getFirebaseDb } from "./firebase";
 import type { CompetitionStatus } from "./competitions";
 import { parseLocalTo, type LocalTo } from "./localTo";
+import {
+  parseTeamSizeRules,
+  parseTeamSizes,
+  parseTeams,
+  type CompetitionTeam,
+  type TeamSizeRules,
+} from "./teams";
 
 export type { CompetitionStatus } from "./competitions";
 
@@ -68,6 +75,11 @@ export interface CompetitionDetailDoc {
    * strictly — only the boolean `true` counts; absent, `false`, `"true"`
    * and everything else is a public competition. */
   inviteOnly: boolean;
+  /** Team competitions, in the organiser's order. `null` = individual. */
+  teams: CompetitionTeam[] | null;
+  /** Joined count by team id; a team with no usable count is left out. */
+  teamSizes: Record<string, number>;
+  teamRules: TeamSizeRules;
   status: CompetitionStatus | null;
   /** `YYYY-MM-DD`, engine-derived, the competition's own calendar. */
   startDate: string | null;
@@ -130,6 +142,9 @@ export function useCompetitionDetail(competitionId: string): CompetitionDetailSt
             sponsorName: asNonBlankString(data.sponsorName),
             localTo: parseLocalTo(data.localTo),
             inviteOnly: data.inviteOnly === true,
+            teams: parseTeams(data.teams),
+            teamSizes: parseTeamSizes(data.teamSizes),
+            teamRules: parseTeamSizeRules(data.teamRules),
             status: asCompetitionStatus(data.status),
             startDate: typeof data.startDate === "string" ? data.startDate : null,
             endDate: typeof data.endDate === "string" ? data.endDate : null,
