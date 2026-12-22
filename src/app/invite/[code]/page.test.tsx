@@ -93,6 +93,16 @@ describe("/invite/[code] — routing split", () => {
     expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["a space", "K7M4%20PQX2"],
+    ["quotes", "%22K7M4PQX2%22"],
+    ["a path climb", "..%2FK7M4PQX2"],
+  ])("a percent-encoded 8-character code is decoded before it is recognised (%s)", async (_label, segment) => {
+    await renderPage(segment);
+    expect(screen.getByTestId("code-landing")).toHaveTextContent("K7M4");
+    expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
+  });
+
   it("MUT-ROUTE-2: a 20-character Firestore competition ID renders the legacy InviteLanding", async () => {
     const legacyId = "aBcDeFgHiJkLmNoPqRsT";
     await renderPage(legacyId);
@@ -112,6 +122,12 @@ describe("/invite/[code] — routing split", () => {
     ["21 characters", "aBcDeFgHiJkLmNoPqRsTu"],
     ["20 characters, one a dash", "aBcDeFgHiJ-LmNoPqRsT"],
     ["not a date", "open-tomorrow-9"],
+    ["a script tag", encodeURIComponent("BEAN26\"><script>alert(1)</script>")],
+    ["a script tag, not encoded", "<script>alert(1)</script>"],
+    ["a path climb", encodeURIComponent("../../competitions/new")],
+    ["a legacy ID with a path climb", encodeURIComponent("../aBcDeFgHiJkLmNoPqRsT")],
+    ["a malformed escape", "%E0%A4%A"],
+    ["very long", "A".repeat(5000)],
   ])("a link that is no kind of code is 'not available', never an invitation (%s)", async (_label, code) => {
     await renderPage(code);
     expect(screen.getByRole("heading", { name: "This invite isn't available" })).toBeInTheDocument();
@@ -135,6 +151,11 @@ describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
     expect(screen.getByTestId("shop-round-line")).toHaveTextContent(
       "Bean There · Round 1 of 1, 6 Jan to 31 Dec",
     );
+  });
+
+  it("a shop code with a stray encoded quote is still that shop, not an 8-character code", async () => {
+    await renderPage("BEAN26%22");
+    expect(await screen.findByTestId("shop-round-line")).toHaveTextContent("Bean There");
   });
 
   it("an 8-character invite still renders InviteCodeLanding with that code, and no shop line", async () => {

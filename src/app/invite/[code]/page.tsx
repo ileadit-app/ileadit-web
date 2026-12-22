@@ -14,6 +14,18 @@ import {
 import { SHOP_CODE_MAX_LENGTH, SHOP_CODE_MIN_LENGTH } from "@/lib/shopLinks";
 
 /**
+ * Next hands a client page the segment still percent-encoded, so "K7M4 PQX2"
+ * arrives as "K7M4%20PQX2" and the "20" would count as two code characters.
+ */
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment; // A stray "%": classify it as typed.
+  }
+}
+
+/**
  * `/invite/[code]` — the invite landing page. One route, three code spaces
  * that cannot overlap (lengths are after stripping separators):
  *
@@ -40,7 +52,7 @@ export default function InvitePage({
 }: {
   params: Promise<{ code: string }>;
 }) {
-  const { code } = use(params);
+  const code = decodeSegment(use(params).code);
 
   const normalizedLength = normalizeInviteCodeInput(code).length;
   if (normalizedLength >= SHOP_CODE_MIN_LENGTH && normalizedLength <= SHOP_CODE_MAX_LENGTH) {

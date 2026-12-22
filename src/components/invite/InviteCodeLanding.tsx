@@ -305,7 +305,7 @@ function InvitePreviewCard({
 
   return (
     <div
-      className="mx-auto max-w-lg px-5 py-10 text-center sm:px-6"
+      className="mx-auto max-w-lg px-5 py-10 text-center [overflow-wrap:anywhere] sm:px-6"
       role={live ? "status" : undefined}
       aria-live={live ? "polite" : undefined}
     >

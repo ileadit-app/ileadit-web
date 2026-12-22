@@ -37,7 +37,7 @@ import { InviteShopCard, ShopTile } from "./InviteShopCard";
 export function ShopRoundLine({ shop }: { shop: ShopRoundInfo }) {
   const dates = formatShortRange(shop.startDay, shop.endDay);
   return (
-    <p data-testid="shop-round-line" className="text-sm font-bold text-muted-foreground">
+    <p data-testid="shop-round-line" className="text-sm font-bold text-muted-foreground [overflow-wrap:anywhere]">
       {shop.shopName} · Round {shop.roundNumber} of {shop.roundCount}
       {dates ? `, ${dates}` : ""}
     </p>
