@@ -185,6 +185,18 @@ function toInviteCallableFailure(error: unknown, fallbackMessage: string): Invit
   };
 }
 
+/** `createInvite` refused because nobody can join any more. The engine names a
+ * reason once teams are locked, but sends only a message for a competition that
+ * is finalising or finished. */
+export function isInvitesClosedFailure(failure: InviteCallableFailure): boolean {
+  return (
+    failure.reason === "team-joins-closed" ||
+    (failure.code === "functions/failed-precondition" &&
+      failure.reason === null &&
+      failure.message.includes("not open for invites"))
+  );
+}
+
 export function inviteCallableFailureMessage(failure: InviteCallableFailure): string {
   const detail = [failure.code, failure.reason].filter(Boolean).join(": ");
   // Named reasons first: "rate-limited" shares a code with the 20-link limit.
@@ -193,6 +205,9 @@ export function inviteCallableFailureMessage(failure: InviteCallableFailure): st
   }
   if (failure.reason === "team-unknown") {
     return "We couldn't find that team in this competition. Reload the page and try again.";
+  }
+  if (isInvitesClosedFailure(failure)) {
+    return "New players can't join this competition any more, so you can't create an invite link.";
   }
   switch (failure.code) {
     case "functions/permission-denied":

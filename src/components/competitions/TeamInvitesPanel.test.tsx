@@ -50,8 +50,8 @@ const invite = (code: string, extra: object = {}) => ({
   ...extra,
 });
 
-const refusal = (code: string, reason?: string) =>
-  Object.assign(new Error("engine text"), { code: `functions/${code}`, details: reason ? { reason } : undefined });
+const refusal = (code: string, reason?: string, message = "engine text") =>
+  Object.assign(new Error(message), { code: `functions/${code}`, details: reason ? { reason } : undefined });
 
 const row = (id: string) => within(screen.getByTestId(`team-${id}`));
 const createIn = (id: string) => row(id).findByRole("button", { name: /^Create invite link/ });
@@ -152,6 +152,19 @@ describe("TeamInvitesPanel", () => {
     expect(await row("t1").findByRole("alert")).toHaveTextContent(copy);
     expect(row("t2").queryByRole("alert")).toBeNull();
     expect(await createIn("t1")).toBeEnabled();
+  });
+
+  it.each([
+    ["team-joins-closed", "competition is not open for joining"],
+    [undefined, "competition is not open for invites"],
+  ])("shows the locked state when the engine refuses a link with reason %s", async (reason, message) => {
+    engine.createInvite.mockImplementation(() => {
+      throw refusal("failed-precondition", reason, message);
+    });
+    render(<TeamInvitesPanel competition={competition} />);
+    fireEvent.click(await createIn("t1"));
+    expect(await screen.findByText("Teams are locked")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("hints at uneven teams only past a difference of 2", async () => {

@@ -9,6 +9,7 @@ import {
   buildInviteUrl,
   createInvite,
   inviteCallableFailureMessage,
+  isInvitesClosedFailure,
   previewInvite,
   type InviteSummary,
 } from "@/lib/invites";
@@ -211,6 +212,9 @@ function CreateTeamLink({
     });
     if (outcome.status === "success") {
       await onCreated(outcome.result.code);
+    } else if (isInvitesClosedFailure(outcome.failure)) {
+      onLocked();
+      return;
     } else {
       setError(inviteCallableFailureMessage(outcome.failure));
     }
