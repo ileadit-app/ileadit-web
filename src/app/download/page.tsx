@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { Apple, PlayCircle } from "lucide-react";
 import {
   APP_STORE_URL,
@@ -6,10 +6,11 @@ import {
   storeAvailabilityCopy,
 } from "@/lib/storeLinks";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Get the app — ileadit",
   description: "Download ileadit and start competing on points, not step counts. Free to download.",
-};
+  path: "/download",
+});
 
 /**
  * Store buttons come from `src/lib/storeLinks.ts` (the one place the listing

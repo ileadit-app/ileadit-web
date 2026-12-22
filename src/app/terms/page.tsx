@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import type { ReactNode } from "react";
 import { Rich, RichList, RichP } from "@/components/legal/RichText";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Terms of Use | ileadit",
   description: "The rules for playing ileadit.",
-};
+  path: "/terms",
+});
 
 /**
  * The approved Terms of Use (version 1), published word-for-word from

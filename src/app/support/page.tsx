@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, Mail } from "lucide-react";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Support — ileadit",
   description:
     "Need a hand with ileadit? Quick answers about points, lives, syncing your steps, your account, and how to reach us.",
-};
+  path: "/support",
+});
 
 /**
  * WEB-SUPPORT-1. Public support page, used as the App Store "Support URL".

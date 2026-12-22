@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import type { ReactNode } from "react";
 import { Rich, RichList, RichP } from "@/components/legal/RichText";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Privacy Policy | ileadit",
   description: "How ileadit collects, uses, and protects your data.",
-};
+  path: "/privacy",
+});
 
 /**
  * WEB-LEGAL-1. The approved privacy policy, published word-for-word from
