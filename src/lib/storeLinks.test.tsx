@@ -73,13 +73,15 @@ const APPLE = "https://apps.apple.com/app/id000";
 const EARLY_ACCESS =
   "ileadit is in early access on Android and iPhone. Store links are coming soon.";
 
-type Surface = { name: string; render: () => Promise<void> | void };
+/** `play`: where this surface's Play button goes, when it is not the bare listing. */
+type Surface = { name: string; play?: string; render: () => Promise<void> | void };
 
 const surfaces: Surface[] = [
   { name: "/download", render: () => void render(<Download />) },
   { name: "homepage DownloadSection", render: () => void render(<DownloadSection />) },
   {
     name: "invite GetTheAppBlock",
+    play: `${PLAY}&referrer=invite%3DK7M4PQX2`,
     render: async () => {
       render(<InviteCodeLanding code="K7M4PQX2" />);
       await screen.findByText("Step Champs");
@@ -105,7 +107,7 @@ describe.each(surfaces)("store links on $name", (surface) => {
   it("only Play set: only the Play button, linking to the Play URL", async () => {
     urls.play = PLAY;
     await surface.render();
-    expect(screen.getByRole("link", { name: /google play/i })).toHaveAttribute("href", PLAY);
+    expect(screen.getByRole("link", { name: /google play/i })).toHaveAttribute("href", surface.play ?? PLAY);
     expect(screen.queryByRole("link", { name: /app store/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/early access/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/iphone/i)).not.toBeInTheDocument();

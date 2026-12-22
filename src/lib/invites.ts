@@ -115,6 +115,18 @@ export function buildAppInviteUrl(code: string): string {
 }
 
 /**
+ * The Play listing link for someone holding an invite. Google Play hands the
+ * `referrer` value to the freshly installed app (Install Referrer API), so
+ * `invite=<CODE>` survives the install. `code` is the code in the page's own
+ * URL: a shop code (`BEAN26`) or an invite code (`K7M4PQX2`).
+ */
+export function playStoreInviteUrl(playUrl: string, code: string): string {
+  const url = new URL(playUrl);
+  url.searchParams.set("referrer", `invite=${normalizeInviteCodeInput(code)}`);
+  return url.toString();
+}
+
+/**
  * The invite link host, per Paul's INV-1 decision: "Link host:
  * `https://ileadit-portal.web.app/invite/{CODE}` as ONE swappable constant
  * (ileadit.app not registered yet)." This is that one constant — every

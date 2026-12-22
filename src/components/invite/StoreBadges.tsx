@@ -1,4 +1,5 @@
 import { Clock } from "lucide-react";
+import { playStoreInviteUrl } from "@/lib/invites";
 import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/storeLinks";
 
 /**
@@ -70,12 +71,15 @@ function AppStoreComingSoon({ size }: { size: BadgeSize }) {
  * Google's PNG (646x250) carries 41px of transparent padding on every side.
  * The link box is the visible badge, and the untouched image hangs over it by
  * that padding, so both stores' badges show at the same height.
+ *
+ * `inviteCode` (the code in the page's URL) rides along as the Play install
+ * referrer. Leave it out where there is no invite left to join.
  */
-export function GooglePlayBadge({ size = "lg" }: { size?: BadgeSize }) {
+export function GooglePlayBadge({ size = "lg", inviteCode }: { size?: BadgeSize; inviteCode?: string }) {
   if (!PLAY_STORE_URL) return null;
   return (
     <a
-      href={PLAY_STORE_URL}
+      href={inviteCode ? playStoreInviteUrl(PLAY_STORE_URL, inviteCode) : PLAY_STORE_URL}
       className={`${BADGE_LINK} ${FOCUS[size]} ${size === "lg" ? "h-[68px] w-[228px]" : "h-14 w-[188px]"}`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -204,7 +204,10 @@ describe("PosterSignedOut: Android", () => {
 
   it("shows ONE button, the official Google Play badge, and no code panel", () => {
     view();
-    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toHaveAttribute("href", PLAY);
+    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toHaveAttribute(
+      "href",
+      `${PLAY}&referrer=invite%3DBEAN26`,
+    );
     expect(screen.getByAltText("Get it on Google Play")).toHaveAttribute(
       "src",
       "/badges/google-play-badge.png",
@@ -212,6 +215,13 @@ describe("PosterSignedOut: Android", () => {
     expect(screen.queryByAltText("Download on the App Store")).not.toBeInTheDocument();
     expect(screen.queryByTestId("invite-code")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Already have ileadit? Open it" })).toBeInTheDocument();
+  });
+
+  it("the Play link carries the page's own code: an ordinary invite sends its invite code", () => {
+    render(<PosterSignedOut code="k7m4-pqx2" preview={PREVIEW} />);
+    const href = screen.getByRole("link", { name: "Get it on Google Play" }).getAttribute("href")!;
+    expect(href).toBe(`${PLAY}&referrer=invite%3DK7M4PQX2`);
+    expect(new URL(href).searchParams.get("referrer")).toBe("invite=K7M4PQX2");
   });
 
   it("with no Play listing: words, never a dead button", () => {
@@ -242,7 +252,10 @@ describe("PosterSignedOut: desktop", () => {
   it("with no App Store listing yet, the App Store slot says Coming soon next to the Play badge", () => {
     view();
     expect(screen.getByTestId("app-store-coming-soon")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Get it on Google Play" })).toHaveAttribute(
+      "href",
+      `${PLAY}&referrer=invite%3DBEAN26`,
+    );
   });
 
   it("with no listing at all, words only: no badge, no coming-soon pill", () => {

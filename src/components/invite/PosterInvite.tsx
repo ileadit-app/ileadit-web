@@ -110,8 +110,9 @@ export function CopyCodePanel({ code, shop }: { code: string; shop: boolean }) {
   );
 }
 
-/** A phone sees its own store only. A computer (finished screen) sees both. */
-function PlatformStoreArea({ platform }: { platform: Platform }) {
+/** A phone sees its own store only. A computer (finished screen) sees both.
+ * No `inviteCode` on the finished screen: there is no round left to join. */
+function PlatformStoreArea({ platform, inviteCode }: { platform: Platform; inviteCode?: string }) {
   if (platform === "ios") {
     return (
       <div className="flex justify-center">
@@ -122,7 +123,7 @@ function PlatformStoreArea({ platform }: { platform: Platform }) {
   if (platform === "android") {
     return PLAY_STORE_URL ? (
       <div className="flex justify-center">
-        <GooglePlayBadge />
+        <GooglePlayBadge inviteCode={inviteCode} />
       </div>
     ) : (
       <AvailabilityNote />
@@ -131,7 +132,7 @@ function PlatformStoreArea({ platform }: { platform: Platform }) {
   return PLAY_STORE_URL || APP_STORE_URL ? (
     <div className="flex flex-col items-center gap-3">
       <AppStoreBadge />
-      <GooglePlayBadge />
+      <GooglePlayBadge inviteCode={inviteCode} />
     </div>
   ) : (
     <AvailabilityNote />
@@ -203,10 +204,9 @@ export function PosterSignedOut({
   const platform = usePlatform();
   // The poster's own link is the shop code; the QR must encode that same URL.
   const publicCode = shop ? shop.code : code;
-  const shareUrl = buildInviteUrl(publicCode);
 
   if (platform === "desktop") {
-    return <DesktopInvite code={code} preview={preview} shop={shop} shareUrl={shareUrl} />;
+    return <DesktopInvite code={code} preview={preview} shop={shop} publicCode={publicCode} />;
   }
 
   return (
@@ -219,7 +219,7 @@ export function PosterSignedOut({
       <InviteShopCard preview={preview} shop={shop} />
 
       <div className="flex flex-col gap-3">
-        <PlatformStoreArea platform={platform} />
+        <PlatformStoreArea platform={platform} inviteCode={publicCode} />
         <OpenAppLink code={code} className="justify-center" />
       </div>
 
@@ -237,13 +237,15 @@ function DesktopInvite({
   code,
   preview,
   shop,
-  shareUrl,
+  publicCode,
 }: {
   code: string;
   preview: InvitePreviewAvailable;
   shop?: ShopRoundInfo;
-  shareUrl: string;
+  /** The code in the page's own URL: what the QR and the Play link carry. */
+  publicCode: string;
 }) {
+  const shareUrl = buildInviteUrl(publicCode);
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-5 py-8 sm:px-10 xl:px-16">
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -288,7 +290,7 @@ function DesktopInvite({
           {PLAY_STORE_URL || APP_STORE_URL ? (
             <div className="grid w-full grid-cols-1 items-center justify-items-center gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
               <AppStoreBadge size="md" />
-              <GooglePlayBadge size="md" />
+              <GooglePlayBadge size="md" inviteCode={publicCode} />
             </div>
           ) : (
             <AvailabilityNote />
