@@ -12,7 +12,9 @@ const INCLUDED = [
   "Organisers see points, never step counts",
 ];
 
-export function PricingSection() {
+export function PricingSection({ headingLevel = "h2" }: { headingLevel?: "h1" | "h2" }) {
+  const Heading = headingLevel;
+  const SubHeading = headingLevel === "h1" ? "h2" : "h3";
   return (
     <section id="pricing" className="bg-background py-20 sm:py-28">
       <div className="mx-auto max-w-6xl px-5 sm:px-6">
@@ -22,9 +24,9 @@ export function PricingSection() {
               <p className="text-sm font-bold uppercase tracking-wide text-coral-text">
                 Pricing
               </p>
-              <h2 className="mt-3 text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
+              <Heading className="mt-3 text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
                 Free company pilots in January.
-              </h2>
+              </Heading>
               <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
                 We&apos;re running up to 3 free pilot competitions with
                 companies in January. Tell us about yours and we&apos;ll get
@@ -49,9 +51,9 @@ export function PricingSection() {
               id="employer"
               className="rounded-2xl bg-brand-navy p-6 text-on-navy-foreground sm:p-8"
             >
-              <h3 className="text-xl font-bold text-on-navy-foreground">
+              <SubHeading className="text-xl font-bold text-on-navy-foreground">
                 Are your employees average winners?
-              </h3>
+              </SubHeading>
               <p className="mt-2 text-sm leading-relaxed text-on-navy-muted">
                 Tell us a little about your company and we&apos;ll get back to
                 you about a pilot.

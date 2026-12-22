@@ -2,19 +2,17 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import Pricing from "./page";
 
-/**
- * Pins WEB-3 item 4: the stub's body paragraph used `text-text-primary`, a
- * token that doesn't exist anywhere in globals.css's `@theme inline` block
- * — it rendered with no explicit colour at all. Swapped to the real
- * `muted-foreground` token. This is the ONLY thing this ticket changed on
- * this page; it stays an intentionally minimal stub otherwise (the built
- * pricing content lives at `/#pricing`, PricingSection.tsx).
- */
-describe("Pricing stub page", () => {
-  it("MUT-TOKEN: the body paragraph uses a real token, not the undefined text-text-primary", () => {
+describe("Pricing page", () => {
+  it("shows the shared pricing section under a single h1", () => {
     render(<Pricing />);
-    const paragraph = screen.getByText(/company pilots are free in january/i);
-    expect(paragraph.className).toContain("text-muted-foreground");
-    expect(paragraph.className).not.toContain("text-text-primary");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/free company pilots in january/i);
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
+  });
+
+  it("MUT-TOKEN: body text uses a real colour token, not the undefined text-text-primary", () => {
+    const { container } = render(<Pricing />);
+    expect(screen.getByText(/up to 3 free pilot competitions/i).className).toContain("text-muted-foreground");
+    expect(container.innerHTML).not.toContain("text-text-primary");
   });
 });

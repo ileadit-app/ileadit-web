@@ -7,6 +7,7 @@ describe("sitemap", () => {
     expect(urls).toEqual([
       "https://ileadit.co.uk/",
       "https://ileadit.co.uk/pricing",
+      "https://ileadit.co.uk/workplace-step-challenge",
       "https://ileadit.co.uk/about",
       "https://ileadit.co.uk/privacy",
       "https://ileadit.co.uk/terms",

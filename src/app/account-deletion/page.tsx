@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { AccountDeletionView } from "@/components/legal/AccountDeletionView";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Delete your account | ileadit",
   description: "You can delete your ileadit account and the data attached to it at any time.",
-};
+  path: "/account-deletion",
+});
 
 /**
  * WEB-LEGAL-1. Public — deliberately NOT behind `<ProtectedRoute>`. This

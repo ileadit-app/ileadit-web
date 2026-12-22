@@ -13,10 +13,8 @@ const SITE_URL = "https://ileadit.co.uk";
  * excluded here and explicitly disallowed in `robots.ts`.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date();
-  const paths = ["/", "/pricing", "/about", "/privacy", "/terms", "/account-deletion", "/download", "/support"];
+  const paths = ["/", "/pricing", "/workplace-step-challenge", "/about", "/privacy", "/terms", "/account-deletion", "/download", "/support"];
   return paths.map((path) => ({
     url: `${SITE_URL}${path}`,
-    lastModified,
   }));
 }

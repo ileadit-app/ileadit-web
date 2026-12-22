@@ -4,6 +4,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import EngineBootstrap from "@/components/EngineBootstrap";
 import { AuthProvider } from "@/context/AuthContext";
+import { SITE_NAME, SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -23,8 +24,6 @@ const fraunces = Fraunces({
   style: ["italic"],
 });
 
-const SITE_URL = "https://ileadit.co.uk";
-const SITE_NAME = "ileadit";
 const DEFAULT_TITLE = "ileadit — Are you an average winner?";
 const DEFAULT_DESCRIPTION =
   "Beat yourself to beat the rest. ileadit is a game you play by walking — you compete against your own rolling average, not everyone else's step count. Anyone can win, and that's the whole point.";
@@ -85,7 +84,7 @@ export default function RootLayout({
   // mismatch in any child. Do not spread it onto app components to quieten a
   // warning; there the warning is real.
   return (
-    <html lang="en" className={`${plusJakartaSans.variable} ${fraunces.variable} h-full`} suppressHydrationWarning>
+    <html lang="en-GB" className={`${plusJakartaSans.variable} ${fraunces.variable} h-full`} suppressHydrationWarning>
       <body
         className="flex min-h-full flex-col bg-background text-foreground antialiased"
         suppressHydrationWarning
