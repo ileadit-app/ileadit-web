@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { InviteCodeLanding } from "@/components/invite/InviteCodeLanding";
+import { InviteLanding } from "@/components/invite/InviteLanding";
+import { CompetitionDetail } from "@/components/competitions/CompetitionDetail";
+
+/**
+ * WEB-TEAMS-JOIN-1: joining a team competition from each place the website can
+ * join. Only the callable boundary and the Firestore hooks are stand-ins; the
+ * invite and join wrappers, the refusal mapping and the picker are real.
+ */
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock("qrcode", () => ({
+  default: { toDataURL: vi.fn().mockResolvedValue("data:image/png;base64,stub") },
+}));
+
+const { call, user, detail } = vi.hoisted(() => ({
+  call: vi.fn(),
+  user: { value: {} as object },
+  detail: { value: {} as object },
+}));
+vi.mock("firebase/functions", () => ({
+  httpsCallable: (_: unknown, name: string) => (data: unknown) => call(name, data),
+}));
+vi.mock("@/lib/functions", () => ({ getFunctionsClient: () => ({}) }));
+vi.mock("@/context/AuthContext", () => ({ useUser: () => user.value }));
+vi.mock("@/lib/competitionDetail", () => ({
+  useCompetitionDetail: () => ({ status: "success", competition: detail.value }),
+  useOwnMembership: () => ({ status: "not-member" }),
+  useCompetitionPlayers: () => ({ status: "idle" }),
+}));
+vi.mock("@/lib/useIsCompetitionOrganiser", () => ({
+  useIsCompetitionOrganiser: () => "not-organiser",
+}));
+
+const SALES = { id: "t1", name: "Sales", colour: "#1F7A46", members: 9, full: false };
+const OPS = { id: "t2", name: "Operations", colour: "#F8A92F", members: 6, full: false };
+const FULL = { id: "t3", name: "Finance", colour: "#D14451", members: 10, full: true };
+
+let preview: object;
+let refuse: { code: string; reason: string } | null;
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "true");
+  user.value = { status: "signed-in", user: { uid: "u1" } };
+  detail.value = {
+    id: "c1", name: "Spring Sprint", description: null, imageUrl: null, backgroundImageUrl: null,
+    status: "scheduled", startDate: "2099-06-01", endDate: "2099-06-14", durationDays: 14,
+    timeZone: "Europe/London", playerCount: 25, winnerIds: [],
+    teams: [SALES, OPS, FULL].map(({ id, name, colour }) => ({ id, name, colour })),
+    teamSizes: { t1: 9, t2: 6, t3: 10 },
+    teamRules: { minSize: 3, maxSize: 10 },
+  };
+  preview = { teams: [SALES, OPS, FULL] };
+  refuse = null;
+  call.mockReset();
+  call.mockImplementation(async (name: string, data: { teamId?: string }) => {
+    if (name === "previewInvite") {
+      return {
+        data: {
+          available: true, competitionId: "c1", competitionName: "Spring Sprint", description: null,
+          startDate: "2099-06-01", endDate: "2099-06-14", durationDays: 14, status: "scheduled",
+          dayNumber: null, playerCount: 25, ...preview,
+        },
+      };
+    }
+    if (refuse) {
+      throw Object.assign(new Error("engine words"), {
+        code: `functions/${refuse.code}`,
+        details: { reason: refuse.reason },
+      });
+    }
+    return { data: { competitionId: "c1", dayNumber: null, teamId: data.teamId ?? "t1" } };
+  });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const joins = () => call.mock.calls.filter(([name]) => name !== "previewInvite");
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const renderCode = () => render(<InviteCodeLanding code="K7M4PQX2" />);
+
+async function pick(name: RegExp) {
+  fireEvent.click(await screen.findByRole("radio", { name }));
+  fireEvent.click(button(/^Continue with/));
+  fireEvent.click(button(/^Yes, join/));
+}
+
+describe("an invite that names no team", () => {
+  it("needs a choice and a confirmation, then sends that team", async () => {
+    renderCode();
+    expect(await screen.findByRole("button", { name: "Choose a team" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: /Operations 6 joined/ }));
+    fireEvent.click(button("Continue with Operations"));
+    const heading = screen.getByRole("heading", { name: "You're joining Operations" });
+    expect(heading).toHaveFocus();
+    expect(joins()).toEqual([]);
+
+    fireEvent.click(button("Yes, join Operations"));
+    expect(await screen.findByText("You're on Operations.")).toBeInTheDocument();
+    expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2", teamId: "t2" }]]);
+  });
+
+  it("can go back and change the choice", async () => {
+    renderCode();
+    fireEvent.click(await screen.findByRole("radio", { name: /Sales/ }));
+    fireEvent.click(button("Continue with Sales"));
+    fireEvent.click(button("Choose a different team"));
+    expect(screen.getByRole("radio", { name: /Sales/ })).toBeChecked();
+    expect(joins()).toEqual([]);
+  });
+
+  it("does not let a full team be chosen", async () => {
+    renderCode();
+    expect(await screen.findByRole("radio", { name: /Finance Full, 10 joined/ })).toBeDisabled();
+  });
+
+  it("says so when every team is full", async () => {
+    preview = { teams: [FULL] };
+    renderCode();
+    expect(await screen.findByText(/^Every team is full/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("returns to the list, with that team disabled, when it filled up meanwhile", async () => {
+    refuse = { code: "resource-exhausted", reason: "team-full" };
+    renderCode();
+    await pick(/Sales/);
+    expect(await screen.findByText("That team is full. Choose another team.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Sales/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Operations/ })).toBeEnabled();
+  });
+
+  it("takes the controls away once teams are locked", async () => {
+    refuse = { code: "failed-precondition", reason: "team-joins-closed" };
+    renderCode();
+    await pick(/Sales/);
+    expect(await screen.findByText(/^Teams are locked, so nobody else can join\./)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: /join/i })).toBeNull();
+  });
+});
+
+describe("an invite for one team", () => {
+  beforeEach(() => {
+    preview = { teams: [SALES, OPS, FULL], teamId: "t1" };
+  });
+
+  it("names the team, offers no choice and lets the invite carry the team", async () => {
+    renderCode();
+    expect(await screen.findByRole("heading", { name: "You're joining Sales" })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(button("Join Sales"));
+    expect(await screen.findByText("You're on Sales.")).toBeInTheDocument();
+    expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]);
+  });
+
+  it("offers no join when that team is full", async () => {
+    preview = { teams: [SALES, FULL], teamId: "t3" };
+    renderCode();
+    expect(await screen.findByText(/^This team is full\. Ask whoever sent the link/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
+  });
+
+  it("shows the team to a signed-out visitor, without a join button", async () => {
+    user.value = { status: "signed-out", user: null };
+    renderCode();
+    expect(await screen.findByTestId("invite-team-note")).toHaveTextContent("You're joining Sales");
+    expect(screen.queryByText(/join on any day/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
+  });
+});
+
+describe.each([
+  ["the competition page", () => <CompetitionDetail competitionId="c1" />],
+  ["a competition-ID link", () => <InviteLanding competitionId="c1" />],
+])("joining from %s", (_, view) => {
+  it("uses the same picker and sends the team", async () => {
+    render(view());
+    expect(screen.getByRole("radio", { name: /Finance Full/ })).toBeDisabled();
+    await pick(/Operations/);
+    await waitFor(() =>
+      expect(joins()).toEqual([["joinCompetition", { competitionId: "c1", teamId: "t2" }]]),
+    );
+  });
+
+  it("is the plain Join button with the flag off", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
+    render(view());
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(button("Join competition"));
+    await waitFor(() => expect(joins()).toEqual([["joinCompetition", { competitionId: "c1" }]]));
+  });
+});
+
+describe("invite codes with the flag off", () => {
+  it("ignore the team data", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
+    preview = { teams: [SALES], teamId: "t1" };
+    renderCode();
+    fireEvent.click(await screen.findByRole("button", { name: "Join competition" }));
+    await waitFor(() => expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]));
+    expect(screen.queryByText(/Sales/)).toBeNull();
+  });
+});

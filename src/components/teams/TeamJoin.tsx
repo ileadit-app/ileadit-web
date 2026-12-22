@@ -247,7 +247,7 @@ function TeamPicker({ teams, onJoin }: { teams: readonly JoinableTeam[]; onJoin:
                     }`}
                   >
                     {team.name}
-                  </span>
+                  </span>{" "}
                   {line ? <span className="block text-sm text-muted-foreground">{line}</span> : null}
                 </span>
               </label>
