@@ -299,9 +299,19 @@ function DesktopInvite({
   );
 }
 
-/** The shop's rounds are all over: say so, and still offer the game. */
-export function FinishedShop({ shopName, roundCount }: { shopName: string; roundCount: number }) {
+/**
+ * The shop's rounds are all over: say so, and still offer the game. The engine
+ * answers `shop-finished` without naming the shop, hence the nullable props.
+ */
+export function FinishedShop({
+  shopName,
+  roundCount,
+}: {
+  shopName: string | null;
+  roundCount: number | null;
+}) {
   const platform = usePlatform();
+  const at = shopName ? ` at ${shopName}` : "";
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col gap-6 px-5 pb-8 pt-6">
       <header>
@@ -317,7 +327,7 @@ export function FinishedShop({ shopName, roundCount }: { shopName: string; round
           This shop&apos;s rounds have finished
         </h1>
         <p className="mt-2 text-pretty text-[15px] font-medium leading-relaxed text-brand-navy/80 [overflow-wrap:anywhere]">
-          {roundCount > 1 ? `All ${roundCount} rounds at ${shopName} are done.` : `The rounds at ${shopName} are done.`}{" "}
+          {roundCount && roundCount > 1 ? `All ${roundCount} rounds${at} are done.` : `The rounds${at} are done.`}{" "}
           Thanks for stopping by, there&apos;s plenty more to play.
         </p>
       </section>

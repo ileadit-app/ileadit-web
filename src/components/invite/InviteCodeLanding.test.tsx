@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { InviteCodeLanding } from "./InviteCodeLanding";
 
 /**
@@ -100,6 +100,22 @@ describe("InviteCodeLanding — preview states", () => {
     render(<InviteCodeLanding code={CODE} />);
 
     expect(await screen.findByText("This invite isn't available")).toBeInTheDocument();
+  });
+
+  it("with onRetry (a shop link), a failed lookup is an error with Try again, not 'unavailable'", async () => {
+    previewInviteMock.mockResolvedValueOnce({
+      status: "failure",
+      failure: { code: "functions/internal", reason: null, message: "boom", cause: null },
+    });
+    useUserMock.mockReturnValue({ status: "signed-out", user: null });
+    const onRetry = vi.fn();
+
+    render(<InviteCodeLanding code={CODE} onRetry={onRetry} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load this invite");
+    expect(screen.queryByText("This invite isn't available")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it("MUT-INV-3: signed-out + available shows competition name, the QR for the link, and the open-app link (no sign-in link)", async () => {

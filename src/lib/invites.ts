@@ -62,14 +62,25 @@ export function normalizeInviteCodeInput(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
 }
 
-/** The one check `/invite/[code]` uses to route between the new 8-character
- * invite-code path and the legacy 20-character Firestore competition-ID
- * path (`InviteLanding.tsx`) — see that page's own comment for why length
- * alone is a reliable, sufficient discriminator (Firestore auto-IDs are
- * always 20 alphanumeric characters; stripping non-alphanumerics never
- * changes that length). */
+/** Does this URL segment hold an 8-character `invites/{CODE}` code? */
 export function isEightCharacterInviteCode(raw: string): boolean {
   return normalizeInviteCodeInput(raw).length === INVITE_CODE_LENGTH;
+}
+
+/**
+ * Is this URL segment really an old `/invite/<competitionId>` link? Decided on
+ * the RAW segment, because a competition ID is case-sensitive and exact:
+ *
+ * - a Firestore auto-ID: exactly 20 letters and digits;
+ * - a scheduled open competition: `open-yyyy-MM-dd` (engine
+ *   `functions/src/domain/openCompetitions.ts`).
+ *
+ * Neither can be a shop code (4-7) or an invite code (8) once normalised (20
+ * and 12 characters). Anything else is not a competition ID, so it must not
+ * reach the legacy "You've been invited" page.
+ */
+export function isLegacyCompetitionId(segment: string): boolean {
+  return /^(?:[A-Za-z0-9]{20}|open-\d{4}-\d{2}-\d{2})$/.test(segment);
 }
 
 /** `"K7M4PQX2"` -> `"K7M4-PQX2"`. Anything not exactly 8 normalised
@@ -310,6 +321,9 @@ export function readShopPreview(
 
 export interface InvitePreviewUnavailable {
   available: false;
+  /** Shop codes only: `"shop-finished"` or `"unavailable"`. Absent for an
+   * ordinary invite code and on engines from before shop codes. */
+  reason?: unknown;
 }
 
 export type InvitePreviewResult = InvitePreviewAvailable | InvitePreviewUnavailable;
@@ -329,10 +343,8 @@ export async function previewInvite(code: string): Promise<PreviewInviteOutcome>
   } catch (error) {
     // A genuinely invalid code is NOT expected to reach this branch (it
     // resolves as `{available:false}` above) — this catches real failures
-    // (network, malformed input rejected by zod, etc). The UI folds both
-    // into the same "unavailable" card per the ticket's uniform-state
-    // instruction, but keeps them distinct internally so only a real
-    // failure gets logged.
+    // (network, malformed input rejected by zod, rate limits, etc), which
+    // callers log and, on a shop link, show as an error with "Try again".
     return {
       status: "failure",
       failure: toInviteCallableFailure(error, "Couldn't load this invite."),

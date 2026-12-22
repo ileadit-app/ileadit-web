@@ -5,11 +5,10 @@ import InvitePage from "./page";
 import { SHOP_LINKS } from "@/lib/shopLinks";
 
 /**
- * Pins WEB-INV-1's routing split: an 8-character code (any separators/case)
- * renders the NEW `InviteCodeLanding`, while everything else — in practice,
- * always a 20-character Firestore competition-ID legacy link — renders the
- * existing `InviteLanding` unchanged, receiving the raw `code` value as
- * `competitionId`. Both real components are stubbed here; this file only
+ * Pins the routing split: an 8-character code (any separators/case) renders
+ * `InviteCodeLanding`; a genuine competition ID renders the legacy
+ * `InviteLanding` with the raw `code` value as `competitionId`; anything
+ * unrecognised is "not available". Both real components are stubbed here; this file only
  * proves the routing decision, not either component's own rendering (that's
  * `InviteCodeLanding.test.tsx` / `InviteLanding.test.tsx`'s job).
  *
@@ -100,6 +99,25 @@ describe("/invite/[code] — routing split", () => {
     expect(screen.getByTestId("legacy-landing")).toHaveTextContent(legacyId);
     expect(screen.queryByTestId("code-landing")).not.toBeInTheDocument();
   });
+
+  it("the other competition-ID shape, open-yyyy-MM-dd, also renders the legacy InviteLanding", async () => {
+    await renderPage("open-2027-01-11");
+    expect(screen.getByTestId("legacy-landing")).toHaveTextContent("open-2027-01-11");
+  });
+
+  it.each([
+    ["too short", "ABC"],
+    ["9 characters", "K7M4PQX29"],
+    ["19 characters", "aBcDeFgHiJkLmNoPqRs"],
+    ["21 characters", "aBcDeFgHiJkLmNoPqRsTu"],
+    ["20 characters, one a dash", "aBcDeFgHiJ-LmNoPqRsT"],
+    ["not a date", "open-tomorrow-9"],
+  ])("a link that is no kind of code is 'not available', never an invitation (%s)", async (_label, code) => {
+    await renderPage(code);
+    expect(screen.getByRole("heading", { name: "This invite isn't available" })).toBeInTheDocument();
+    expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("code-landing")).not.toBeInTheDocument();
+  });
 });
 
 describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
@@ -131,9 +149,10 @@ describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
     expect(screen.queryByTestId("shop-round-line")).not.toBeInTheDocument();
   });
 
-  it("an unknown 4-7 character code falls through to the legacy path unchanged", async () => {
-    await renderPage("NOPE99");
-    expect(await screen.findByTestId("legacy-landing")).toHaveTextContent("NOPE99");
+  it("an unknown 4-7 character code is 'not available': it never reaches the legacy path", async () => {
+    await renderPage("NPE99");
+    expect(await screen.findByRole("heading", { name: "This invite isn't available" })).toBeInTheDocument();
+    expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
   });
 
   it("after the last round: the finished page, no landing", async () => {

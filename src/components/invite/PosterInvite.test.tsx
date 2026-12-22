@@ -277,6 +277,12 @@ describe("FinishedShop", () => {
     expect(screen.getByRole("link", { name: "Look for other competitions" })).toHaveAttribute("href", "/");
   });
 
+  it("reads properly when the engine doesn't name the shop", () => {
+    asUserAgent(ANDROID);
+    render(<FinishedShop shopName={null} roundCount={null} />);
+    expect(screen.getByText(/^The rounds are done\. Thanks for stopping by/)).toBeInTheDocument();
+  });
+
   it("does not say 'All 1 rounds', and a computer gets both stores", () => {
     asUserAgent(DESKTOP);
     render(<FinishedShop shopName="The Bean Counter" roundCount={1} />);

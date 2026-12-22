@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useUser } from "@/context/AuthContext";
 import { LogoMark } from "@/components/brand/Logo";
 import { CompetitionStatusChip } from "@/components/status/CompetitionStatusChip";
@@ -24,6 +24,12 @@ import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { InviteQrCode } from "./InviteQrCode";
 import { InviteCard } from "./InvitePageShell";
+import {
+  CTA_CLASSES,
+  GenericErrorInvite,
+  SECONDARY_CTA_CLASSES,
+  UnavailableInvite,
+} from "./InviteStates";
 
 /**
  * `/invite/[code]` — the NEW 8-character invite-code path (WEB-INV-1).
@@ -52,12 +58,15 @@ export function InviteCodeLanding({
   code,
   shop,
   initialPreview,
+  onRetry,
 }: {
   code: string;
   /** Set when the visitor came in through a shop poster link (`/invite/BEAN26`). */
   shop?: ShopRoundInfo;
   /** A preview the caller already fetched (the shop-code lookup): skips the second call. */
   initialPreview?: InvitePreviewAvailable;
+  /** Shop links only: a FAILED lookup offers "Try again" instead of the uniform card. */
+  onRetry?: () => void;
 }) {
   const previewState = usePreviewInvite(code, initialPreview);
   const { status: authStatus } = useUser();
@@ -70,10 +79,14 @@ export function InviteCodeLanding({
     );
   }
 
-  if (previewState.status === "unavailable") {
+  if (previewState.status !== "available") {
     return (
       <InviteCard>
-        <UnavailableInvite />
+        {previewState.status === "failed" && onRetry ? (
+          <GenericErrorInvite onRetry={onRetry} />
+        ) : (
+          <UnavailableInvite />
+        )}
       </InviteCard>
     );
   }
@@ -105,17 +118,17 @@ export function InviteCodeLanding({
 /* ------------------------------------------------------------------ *
  * previewInvite, wrapped as a small local hook — mirrors the discriminated-
  * union discipline every other data-fetching hook in this codebase uses
- * (`useCompetitionDetail`, `useCreatedCompetitions`, …). A `previewInvite`
- * FAILURE (a real thrown error — network, malformed input) is folded into
- * the same `"unavailable"` state a legitimate `{available:false}` RESULT
- * produces, per BUILD item 1's "ONE uniform state" instruction — but only
- * the real-failure branch logs to the console, since the other is an
- * expected, common outcome (an expired/revoked link), not a bug.
+ * (`useCompetitionDetail`, `useCreatedCompetitions`, …). A real FAILURE
+ * (network, malformed input) is kept apart from a legitimate
+ * `{available:false}` RESULT: only the failure is logged, and a caller that
+ * passes `onRetry` shows it as an error. Without `onRetry` both read as the
+ * ONE uniform "isn't available" card (BUILD item 1).
  * ------------------------------------------------------------------ */
 
 type PreviewState =
   | { status: "loading" }
   | { status: "unavailable" }
+  | { status: "failed" }
   | { status: "available"; result: InvitePreviewAvailable };
 
 function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): PreviewState {
@@ -132,7 +145,7 @@ function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): Previ
         if (cancelled) return;
         if (outcome.status === "failure") {
           console.error("[InviteCodeLanding] previewInvite failed", outcome.failure);
-          setState({ status: "unavailable" });
+          setState({ status: "failed" });
           return;
         }
         if (!outcome.result.available) {
@@ -147,7 +160,7 @@ function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): Previ
         // case that contract is ever violated, rather than an assumption.
         if (cancelled) return;
         console.error("[InviteCodeLanding] previewInvite threw unexpectedly", error);
-        setState({ status: "unavailable" });
+        setState({ status: "failed" });
       });
 
     return () => {
@@ -162,9 +175,6 @@ function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): Previ
  * Shared shell
  * ------------------------------------------------------------------ */
 
-const CTA_CLASSES =
-  "flex h-12 w-full max-w-xs items-center justify-center rounded-full border border-[rgba(25,47,95,0.15)] bg-brand-gold px-6 text-base font-bold text-brand-navy transition-colors hover:bg-brand-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:cursor-not-allowed disabled:border-transparent disabled:bg-cta-disabled disabled:text-cta-disabled-foreground";
-
 function InviteSkeleton() {
   return (
     <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6" role="status" aria-live="polite">
@@ -175,51 +185,6 @@ function InviteSkeleton() {
     </div>
   );
 }
-
-/**
- * BUILD item 1's "ONE uniform 'This invite isn't available' state" —
- * deliberately says nothing more specific than this (no "revoked" vs.
- * "expired" vs. "wrong code" distinction), matching exactly what
- * `previewInvite` itself is willing to reveal to an unauthenticated
- * visitor.
- */
-function UnavailableInvite() {
-  return (
-    <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6">
-      <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
-      <h1 className="mt-4 text-2xl font-extrabold text-foreground">This invite isn&apos;t available</h1>
-      <p className="mt-2 text-base text-muted-foreground">
-        This link may have been revoked, expired, run out of uses, or point to a competition
-        that&apos;s no longer open to new joins. Double-check it with whoever sent it.
-      </p>
-      <div className="mt-6 flex justify-center">
-        <Link href="/" className={CTA_CLASSES}>
-          Back to ileadit
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-function GenericErrorInvite() {
-  return (
-    <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6">
-      <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
-      <h1 className="mt-4 text-2xl font-extrabold text-foreground">We couldn&apos;t load this invite</h1>
-      <p className="mt-2 text-base text-muted-foreground">
-        Something went wrong talking to ileadit. Try reloading the page.
-      </p>
-      <div className="mt-6 flex justify-center">
-        <Link href="/" className={CTA_CLASSES}>
-          Back to ileadit
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-const SECONDARY_CTA_CLASSES =
-  "flex h-12 w-full max-w-xs items-center justify-center rounded-full border border-brand-navy/30 bg-card px-6 text-base font-bold text-brand-navy transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy";
 
 /**
  * JOIN-CODE-W: new players join in the app, where the age confirmation and
