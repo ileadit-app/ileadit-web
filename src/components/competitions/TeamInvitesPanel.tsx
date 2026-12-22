@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Info, Lock, Plus, QrCode } from "lucide-react";
 import { ErrorBanner } from "@/components/auth/formFields";
 import { SECONDARY_BUTTON_LIGHT_CLASSNAME } from "@/components/ui/buttonStyles";
@@ -10,8 +10,6 @@ import {
   createInvite,
   inviteCallableFailureMessage,
   isInvitesClosedFailure,
-  previewInvite,
-  type InviteSummary,
 } from "@/lib/invites";
 import { areTeamsLocked, findTeamImbalance, teamInviteLabel, type CompetitionTeam } from "@/lib/teams";
 import { CopyLinkButton, InvitePanelView, InviteRowQr, useInviteList } from "./InvitePanel";
@@ -74,13 +72,7 @@ function OpenTeams({
 }) {
   const active =
     state.status === "success" ? state.invites.filter((invite) => invite.status === "active") : [];
-  const lookup = useInviteTeams(active);
   const imbalance = findTeamImbalance(competition.teams, competition.teamSizes);
-
-  const retry = () => {
-    lookup.retry();
-    if (state.status === "error") void refresh();
-  };
 
   return (
     <TeamsSection>
@@ -96,12 +88,12 @@ function OpenTeams({
           {imbalance.smallest.size}. Even teams make a fairer game.
         </Notice>
       ) : null}
-      {state.status === "error" || lookup.failed ? (
+      {state.status === "error" ? (
         <div className="mt-4">
-          <ErrorBanner message="We couldn't load all the team links." />
+          <ErrorBanner message="We couldn't load the team links." />
           <button
             type="button"
-            onClick={retry}
+            onClick={() => void refresh()}
             className={`${SECONDARY_BUTTON_LIGHT_CLASSNAME} h-11 px-5 text-sm`}
           >
             Try again
@@ -110,17 +102,18 @@ function OpenTeams({
       ) : null}
       <TeamList competition={competition}>
         {(team) => {
-          const invite = active.find((i) => lookup.teamOf(i) === team.id);
+          // An invite without a `teamId` is a general one, listed below only.
+          const invite = active.find((i) => i.teamId === team.id);
           if (invite) return <TeamLink team={team} code={invite.code} />;
-          // Never offer Create while an unidentified link might be this team's.
-          if (state.status === "error" || lookup.failed) {
+          // Never offer Create while this team might already have a link.
+          if (state.status === "error") {
             return (
               <p className="mt-3 text-sm text-muted-foreground">
                 This team&apos;s link isn&apos;t available right now.
               </p>
             );
           }
-          if (state.status === "loading" || active.some((i) => lookup.teamOf(i) === undefined)) {
+          if (state.status === "loading") {
             return (
               <div role="status" className="mt-3 h-11 max-w-xs animate-pulse rounded-full bg-muted">
                 <span className="sr-only">Checking for a link…</span>
@@ -132,70 +125,13 @@ function OpenTeams({
               competition={competition}
               team={team}
               onLocked={onLocked}
-              onCreated={(code) => {
-                lookup.remember(code, team.id);
-                return refresh();
-              }}
+              onCreated={refresh}
             />
           );
         }}
       </TeamList>
     </TeamsSection>
   );
-}
-
-/**
- * Which team each active invite is for. `teamId` is used if `listInvites`
- * sends it. The contract only promises it on `previewInvite`, so any invite
- * without one is looked up there. `teamOf` answers `undefined` until known and
- * `null` for a general invite.
- */
-function useInviteTeams(active: InviteSummary[]) {
-  const [known, setKnown] = useState<Record<string, string | null>>({});
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  const teamOf = (invite: InviteSummary) => asTeamId(invite.teamId) ?? known[invite.code];
-  const unknownCodes = active
-    .filter((invite) => teamOf(invite) === undefined)
-    .map((invite) => invite.code)
-    .join(",");
-
-  useEffect(() => {
-    if (!unknownCodes) return;
-    let cancelled = false;
-    Promise.all(
-      unknownCodes.split(",").map(async (code) => ({ code, outcome: await previewInvite(code) })),
-    ).then((results) => {
-      if (cancelled) return;
-      const found: Record<string, string | null> = {};
-      for (const { code, outcome } of results) {
-        if (outcome.status !== "success") continue;
-        found[code] = outcome.result.available ? (asTeamId(outcome.result.teamId) ?? null) : null;
-      }
-      setKnown((previous) => ({ ...previous, ...found }));
-      setFailed(results.some(({ outcome }) => outcome.status === "failure"));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [unknownCodes, attempt]);
-
-  const remember = useCallback(
-    (code: string, teamId: string) => setKnown((previous) => ({ ...previous, [code]: teamId })),
-    [],
-  );
-  const retry = useCallback(() => {
-    setFailed(false);
-    setAttempt((n) => n + 1);
-  }, []);
-
-  // A failure only matters while a link is still unidentified.
-  return { teamOf, failed: failed && unknownCodes !== "", remember, retry };
-}
-
-function asTeamId(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 function CreateTeamLink({
@@ -206,7 +142,7 @@ function CreateTeamLink({
 }: {
   competition: TeamCompetition;
   team: CompetitionTeam;
-  onCreated: (code: string) => Promise<void>;
+  onCreated: () => Promise<void>;
   onLocked: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -225,7 +161,7 @@ function CreateTeamLink({
       label: teamInviteLabel(team.name),
     });
     if (outcome.status === "success") {
-      await onCreated(outcome.result.code);
+      await onCreated();
     } else if (isInvitesClosedFailure(outcome.failure)) {
       onLocked();
       return;

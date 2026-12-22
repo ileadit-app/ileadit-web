@@ -78,7 +78,7 @@ describe("TeamInvitesPanel", () => {
     const button = await createIn("t2");
     expect(engine.createInvite).not.toHaveBeenCalled();
     engine.createInvite.mockReturnValue({ code: "K7M4PQX2", displayCode: "K7M4-PQX2", url: "x" });
-    engine.listInvites.mockReturnValue({ invites: [invite("K7M4PQX2", { label: "Ops" })] });
+    engine.listInvites.mockReturnValue({ invites: [invite("K7M4PQX2", { label: "Ops", teamId: "t2" })] });
     fireEvent.click(button);
 
     expect(await row("t2").findByText("ileadit.co.uk/invite/K7M4PQX2")).toBeInTheDocument();
@@ -97,37 +97,18 @@ describe("TeamInvitesPanel", () => {
 
   it("finds each team's existing link after a reload and ignores revoked and general ones", async () => {
     engine.listInvites.mockReturnValue({
-      invites: [invite("AAAA2222"), invite("BBBB2222"), invite("CCCC2222", { status: "revoked" })],
+      invites: [
+        invite("AAAA2222", { teamId: "t1" }),
+        invite("BBBB2222"),
+        invite("CCCC2222", { teamId: "t2", status: "revoked" }),
+      ],
     });
-    engine.previewInvite.mockImplementation(({ code }) =>
-      code === "AAAA2222" ? { available: true, teamId: "t1" } : { available: true },
-    );
     render(<TeamInvitesPanel competition={competition} />);
     expect(row("t1").getByText("Checking for a link…")).toBeInTheDocument();
     expect(await row("t1").findByText("ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();
     expect(await createIn("t2")).toBeInTheDocument();
-    expect(engine.previewInvite.mock.calls.map(([data]) => data.code)).toEqual(["AAAA2222", "BBBB2222"]);
-  });
-
-  it("uses teamId from the list when the engine sends it", async () => {
-    engine.listInvites.mockReturnValue({ invites: [invite("AAAA2222", { teamId: "t1" })] });
-    render(<TeamInvitesPanel competition={competition} />);
-    expect(await row("t1").findByText("ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();
+    expect(screen.getByText("BBBB-2222")).toBeInTheDocument();
     expect(engine.previewInvite).not.toHaveBeenCalled();
-  });
-
-  it("never offers a duplicate link when a lookup fails, and recovers on Try again", async () => {
-    engine.listInvites.mockReturnValue({ invites: [invite("AAAA2222")] });
-    engine.previewInvite.mockImplementationOnce(() => {
-      throw refusal("unavailable");
-    });
-    render(<TeamInvitesPanel competition={competition} />);
-    expect(await screen.findByText("We couldn't load all the team links.")).toBeInTheDocument();
-    expect(row("t1").queryByRole("button")).toBeNull();
-    engine.previewInvite.mockReturnValue({ available: true, teamId: "t1" });
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await row("t1").findByText("ileadit.co.uk/invite/AAAA2222")).toBeInTheDocument();
-    expect(screen.queryByText("We couldn't load all the team links.")).toBeNull();
   });
 
   it("recovers from a failed list", async () => {
@@ -135,7 +116,9 @@ describe("TeamInvitesPanel", () => {
       throw refusal("unavailable");
     });
     render(<TeamInvitesPanel competition={competition} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("We couldn't load the team links.")).toBeInTheDocument();
+    expect(row("t1").queryByRole("button")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await createIn("t1")).toBeInTheDocument();
   });
 

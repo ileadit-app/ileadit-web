@@ -526,7 +526,7 @@ export interface InviteSummary {
   maxUses: number | null;
   useCount: number;
   status: InviteStatus;
-  /** Used when the engine sends it; the Teams v1 contract does not promise it. */
+  /** Set when the link is for one team. Absent on a general invite. */
   teamId?: unknown;
 }
 
