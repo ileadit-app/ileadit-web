@@ -1,5 +1,5 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { CompetitionDetail } from "./CompetitionDetail";
 import { leaveCompetition } from "@/lib/leaveCompetition";
 
@@ -57,6 +57,9 @@ vi.mock("@/lib/useIsCompetitionOrganiser", () => ({
 }));
 vi.mock("./InvitePanel", () => ({
   InvitePanel: () => <div data-testid="invite-panel" />,
+}));
+vi.mock("./TeamInvitesPanel", () => ({
+  TeamInvitesPanel: () => <div data-testid="team-panel" />,
 }));
 
 const COMPETITION_ID = "comp-123";
@@ -407,6 +410,55 @@ describe("CompetitionDetail — WEB-4 item 3 / LEAVE-1 active-leave UI", () => {
     );
     expect(screen.queryByRole("heading", { name: /leave march madness steps\?/i })).not.toBeInTheDocument();
     confirmSpy.mockRestore();
+  });
+});
+
+describe("CompetitionDetail: team links (WEB-TEAMS-PORTAL-1)", () => {
+  function renderTeams(change: object = {}) {
+    const detailMock = useCompetitionDetailMock;
+    const current = detailMock();
+    detailMock.mockReturnValue({
+      status: "success",
+      competition: {
+        ...current.competition,
+        teams: [{ id: "t1", name: "Sales", colour: "#1F7A46" }],
+        teamSizes: {},
+        teamRules: { minSize: 3, maxSize: 50 },
+        ...change,
+      },
+    });
+    render(<CompetitionDetail competitionId={COMPETITION_ID} />);
+  }
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "true");
+    organiserMock.mockReturnValue("organiser");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("puts the team panel first, instead of the plain one, while teams are open", () => {
+    renderTeams();
+    expect(screen.getByTestId("invite-first")).toContainElement(screen.getByTestId("team-panel"));
+    expect(screen.queryByTestId("invite-panel")).toBeNull();
+    expect(screen.queryByText(/nobody can join/i)).toBeNull();
+  });
+  it("moves it to the bottom once the teams are locked", () => {
+    renderTeams({ status: "finished", inviteOnly: true });
+    expect(screen.getByTestId("team-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("invite-first")).toBeNull();
+  });
+  it("keeps the plain panel when the flag is off or the competition has no teams", () => {
+    renderTeams({ teams: null });
+    expect(screen.getByTestId("invite-panel")).toBeInTheDocument();
+    cleanup();
+    vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
+    renderTeams();
+    expect(screen.getByTestId("invite-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("team-panel")).toBeNull();
+  });
+  it("shows nothing to someone who is not the organiser", () => {
+    organiserMock.mockReturnValue("not-organiser");
+    renderTeams();
+    expect(screen.queryByTestId("team-panel")).toBeNull();
   });
 });
 

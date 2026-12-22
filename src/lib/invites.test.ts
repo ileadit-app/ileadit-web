@@ -310,6 +310,20 @@ describe("createInvite — optional fields are left out, never sent as null (WEB
 });
 
 describe("listInvites / createInvite / revokeInvite — organiser callables", () => {
+  it.each([
+    ["functions/failed-precondition", "team-joins-closed", "competition is not open for joining", true],
+    ["functions/failed-precondition", null, "competition is not open for invites", true],
+    ["functions/failed-precondition", null, "something else", false],
+    ["functions/failed-precondition", "team-unknown", "that team is not in this competition", false],
+  ] as const)("reads %s / %s / %s as closed: %s", async (code, reason, message, closed) => {
+    const { inviteCallableFailureMessage, isInvitesClosedFailure } = await import("./invites");
+    const failure = { code, reason, message, cause: null };
+    expect(isInvitesClosedFailure(failure)).toBe(closed);
+    const copy = inviteCallableFailureMessage(failure);
+    expect(/New players can't join this competition any more/.test(copy)).toBe(closed);
+    expect(copy).not.toContain(message);
+  });
+
   it("MUT-LIST-1: returns the invites array from the callable as-is", async () => {
     const invites = [
       {

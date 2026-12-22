@@ -21,6 +21,8 @@ import { CompetitionLeaderboard } from "./CompetitionLeaderboard";
 import { TodayCard } from "./TodayCard";
 import { useIsCompetitionOrganiser } from "@/lib/useIsCompetitionOrganiser";
 import { InvitePanel } from "./InvitePanel";
+import { TeamInvitesPanel } from "./TeamInvitesPanel";
+import { areTeamsLocked, isTeamsEnabled } from "@/lib/teams";
 
 /**
  * `/competitions/[id]` — detail + leaderboard (P2.1). ONE route serves both
@@ -101,7 +103,16 @@ function CompetitionDetailContent({ competitionId, uid }: { competitionId: strin
   // INVITE-2: for an invite-only competition nobody can join without a link,
   // so for the organiser the invite panel IS the next step. It moves to the
   // top of the page (rendered once, here or at the bottom, never both).
-  const inviteFirst = competition.inviteOnly && organiserCapability === "organiser";
+  // A team competition's links move up too, until its teams lock.
+  const teams = isTeamsEnabled() ? competition.teams : null;
+  const inviteFirst =
+    organiserCapability === "organiser" &&
+    (teams ? !areTeamsLocked(competition) : competition.inviteOnly);
+  const invitePanel = teams ? (
+    <TeamInvitesPanel competition={{ ...competition, teams }} />
+  ) : (
+    <InvitePanel competitionId={competitionId} />
+  );
 
   return (
     <div className="pb-28 sm:pb-16">
@@ -122,11 +133,13 @@ function CompetitionDetailContent({ competitionId, uid }: { competitionId: strin
 
         {inviteFirst ? (
           <div className="mt-4" data-testid="invite-first">
-            <p className="mb-3 text-sm font-semibold text-foreground">
-              Next step: create an invite link and send it to the people you want in. Nobody can join
-              this competition without one.
-            </p>
-            <InvitePanel competitionId={competitionId} />
+            {competition.inviteOnly ? (
+              <p className="mb-3 text-sm font-semibold text-foreground">
+                Next step: create an invite link and send it to the people you want in. Nobody can
+                join this competition without one.
+              </p>
+            ) : null}
+            {invitePanel}
           </div>
         ) : null}
 
@@ -185,9 +198,7 @@ function CompetitionDetailContent({ competitionId, uid }: { competitionId: strin
             membership/leaderboard state above — an organiser managing
             invites may not be a player in their own competition at all. */}
         {organiserCapability === "organiser" && !inviteFirst ? (
-          <div className="mt-4">
-            <InvitePanel competitionId={competitionId} />
-          </div>
+          <div className="mt-4">{invitePanel}</div>
         ) : null}
       </div>
     </div>

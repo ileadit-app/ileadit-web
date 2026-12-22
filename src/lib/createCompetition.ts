@@ -2,6 +2,7 @@ import { httpsCallable } from "firebase/functions";
 import { getFunctionsClient } from "./functions";
 import { DEFAULT_LOCAL_RADIUS_KM } from "./localTo";
 import { toCreateCompetitionFailure, type CreateCompetitionFailure } from "./createCompetitionErrors";
+import type { TeamInput } from "./teams";
 
 /**
  * Wrapper for the `createCompetition` callable (P1.3, Ivor — branch
@@ -18,6 +19,11 @@ import { toCreateCompetitionFailure, type CreateCompetitionFailure } from "./cre
  * in parallel): optional boolean. Sent as `inviteOnly: true` or not at all
  * (absent means public on the engine). The engine refuses it together with
  * `localToCityId` (`invalid-argument`), so this wrapper never sends both.
+ *
+ * `teams` (WEB-TEAMS-PORTAL-1, engine Teams v1): optional list of
+ * `{ name, colour }` in display order, 2 to 20 of them. Left out entirely for
+ * an individual competition. The engine assigns the ids and never lets the list
+ * change afterwards.
  *
  * `sponsorName` (WEB-SPONSOR-NAME, COMP-BRAND-1, 5 Nov 2026) is added to
  * the engine contract in parallel with this change: optional string,
@@ -119,6 +125,9 @@ export interface CreateCompetitionInput {
    * can never turn into an engine refusal. (The form itself already makes
    * the two impossible to combine.) */
   inviteOnly?: boolean;
+  /** Teams in display order. Absent means an individual competition. See
+   * `src/lib/teams.ts` for the limits. */
+  teams?: TeamInput[];
 }
 
 export type CreateCompetitionOutcome =
@@ -152,6 +161,7 @@ export async function createCompetition(input: CreateCompetitionInput): Promise<
       : {}),
     // INVITE-1: the key is left out unless true; absent means public.
     ...(inviteOnly ? { inviteOnly: true } : {}),
+    ...(input.teams ? { teams: input.teams } : {}),
     // Deliberately absent: startDate, endDate, status, playerCount,
     // configVersion, finalisedAt, winnerIds — all engine-derived, per this
     // file's header comment. Do not add any of them here.

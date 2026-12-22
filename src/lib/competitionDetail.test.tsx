@@ -68,3 +68,22 @@ describe("useCompetitionDetail — inviteOnly (INVITE-2)", () => {
     expect(inviteOnlyFor({ inviteOnly: null })).toBe(false);
   });
 });
+
+describe("useCompetitionDetail: teams (WEB-TEAMS-PORTAL-1)", () => {
+  function competitionFor(data: Record<string, unknown>) {
+    snapshotData.mockReturnValue(data);
+    const { result } = renderHook(() => useCompetitionDetail("c1"));
+    if (result.current.status !== "success") throw new Error("expected success");
+    return result.current.competition;
+  }
+
+  it("reads teams, sizes and rules, and none for an individual competition", () => {
+    const teams = [{ id: "t1", name: "Sales", colour: "#1F7A46" }];
+    expect(competitionFor({ teams, teamSizes: { t1: 4 }, teamRules: { minSize: 3, maxSize: 50 } })).toMatchObject({
+      teams,
+      teamSizes: { t1: 4 },
+      teamRules: { minSize: 3, maxSize: 50 },
+    });
+    expect(competitionFor({ name: "x" })).toMatchObject({ teams: null, teamSizes: {} });
+  });
+});

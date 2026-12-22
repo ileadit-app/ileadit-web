@@ -185,8 +185,30 @@ function toInviteCallableFailure(error: unknown, fallbackMessage: string): Invit
   };
 }
 
+/** `createInvite` refused because nobody can join any more. The engine names a
+ * reason once teams are locked, but sends only a message for a competition that
+ * is finalising or finished. */
+export function isInvitesClosedFailure(failure: InviteCallableFailure): boolean {
+  return (
+    failure.reason === "team-joins-closed" ||
+    (failure.code === "functions/failed-precondition" &&
+      failure.reason === null &&
+      failure.message.includes("not open for invites"))
+  );
+}
+
 export function inviteCallableFailureMessage(failure: InviteCallableFailure): string {
   const detail = [failure.code, failure.reason].filter(Boolean).join(": ");
+  // Named reasons first: "rate-limited" shares a code with the 20-link limit.
+  if (failure.reason === "rate-limited") {
+    return "You've done that a lot in a short time. Wait a while, then try again.";
+  }
+  if (failure.reason === "team-unknown") {
+    return "We couldn't find that team in this competition. Reload the page and try again.";
+  }
+  if (isInvitesClosedFailure(failure)) {
+    return "New players can't join this competition any more, so you can't create an invite link.";
+  }
   switch (failure.code) {
     case "functions/permission-denied":
       return "You don't have permission to manage invites for this competition.";
@@ -220,6 +242,8 @@ export interface CreateInviteInput {
    * it without needing a new wrapper. */
   expiresAt?: string;
   maxUses?: number;
+  /** Team competitions only: whoever uses the link joins this team. */
+  teamId?: string;
 }
 
 export interface CreateInviteResult {
@@ -247,6 +271,7 @@ export async function createInvite(input: CreateInviteInput): Promise<CreateInvi
     ...(label ? { label } : {}),
     ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
     ...(typeof input.maxUses === "number" ? { maxUses: input.maxUses } : {}),
+    ...(input.teamId ? { teamId: input.teamId } : {}),
   };
   try {
     const result = await callable(payload);
@@ -293,6 +318,8 @@ export interface InvitePreviewAvailable {
    */
   shop?: unknown;
   inviteCode?: unknown;
+  /** Set when the link is for one team of a team competition. */
+  teamId?: unknown;
 }
 
 /**
@@ -499,6 +526,8 @@ export interface InviteSummary {
   maxUses: number | null;
   useCount: number;
   status: InviteStatus;
+  /** Set when the link is for one team. Absent on a general invite. */
+  teamId?: unknown;
 }
 
 export type ListInvitesOutcome =

@@ -39,7 +39,7 @@ const INVITE_LABEL_MAX_LENGTH = 40;
  * Invite list — loading/error/success, refreshable after create/revoke.
  * ------------------------------------------------------------------ */
 
-type InviteListState =
+export type InviteListState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "success"; invites: InviteSummary[] };
@@ -60,7 +60,7 @@ type InviteListState =
  * small duplication of the two-branch outcome handling is the trade-off;
  * keep both branches in sync if this shape changes.
  */
-function useInviteList(competitionId: string) {
+export function useInviteList(competitionId: string) {
   const [state, setState] = useState<InviteListState>({ status: "loading" });
 
   useEffect(() => {
@@ -192,7 +192,7 @@ function InviteStatusPill({ status }: { status: InviteStatus }) {
  * Copy-link button — brief "Copied!" confirmation, no toast library.
  * ------------------------------------------------------------------ */
 
-function CopyLinkButton({ url }: { url: string }) {
+export function CopyLinkButton({ url, teamName }: { url: string; teamName?: string }) {
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -230,6 +230,7 @@ function CopyLinkButton({ url }: { url: string }) {
           Copy link
         </>
       )}
+      {teamName ? <span className="sr-only"> for {teamName}</span> : null}
     </button>
   );
 }
@@ -242,7 +243,7 @@ function CopyLinkButton({ url }: { url: string }) {
  * not for every row up front, since QR generation isn't free.
  * ------------------------------------------------------------------ */
 
-function InviteRowQr({ code }: { code: string }) {
+export function InviteRowQr({ code, teamName }: { code: string; teamName?: string }) {
   const url = buildInviteUrl(code);
   const state = useQrDataUrl(url, 320);
 
@@ -264,7 +265,7 @@ function InviteRowQr({ code }: { code: string }) {
           URL, no source next/image can optimise. */}
       <img
         src={state.dataUrl}
-        alt={`QR code for invite ${formatInviteCodeForDisplay(code)}`}
+        alt={`QR code for ${teamName ? `${teamName}, ` : ""}invite ${formatInviteCodeForDisplay(code)}`}
         width={128}
         height={128}
         className="rounded-xl border border-border"
@@ -342,7 +343,15 @@ function RevokeInviteButton({
  * One row.
  * ------------------------------------------------------------------ */
 
-function InviteRow({ invite, onChanged }: { invite: InviteSummary; onChanged: () => void }) {
+function InviteRow({
+  invite,
+  closed,
+  onChanged,
+}: {
+  invite: InviteSummary;
+  closed: boolean;
+  onChanged: () => void;
+}) {
   const [showQr, setShowQr] = useState(false);
 
   return (
@@ -362,22 +371,26 @@ function InviteRow({ invite, onChanged }: { invite: InviteSummary; onChanged: ()
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <CopyLinkButton url={invite.url} />
-        <button
-          type="button"
-          onClick={() => setShowQr((v) => !v)}
-          className={`${SECONDARY_BUTTON_LIGHT_CLASSNAME} h-11 px-4 text-sm`}
-          aria-expanded={showQr}
-        >
-          <QrCode className="size-4" aria-hidden="true" />
-          {showQr ? "Hide QR code" : "Show QR code"}
-        </button>
+        {closed ? null : (
+          <>
+            <CopyLinkButton url={invite.url} />
+            <button
+              type="button"
+              onClick={() => setShowQr((v) => !v)}
+              className={`${SECONDARY_BUTTON_LIGHT_CLASSNAME} h-11 px-4 text-sm`}
+              aria-expanded={showQr}
+            >
+              <QrCode className="size-4" aria-hidden="true" />
+              {showQr ? "Hide QR code" : "Show QR code"}
+            </button>
+          </>
+        )}
         {invite.status === "active" ? (
           <RevokeInviteButton code={invite.code} label={invite.label} onRevoked={onChanged} />
         ) : null}
       </div>
 
-      {showQr ? <InviteRowQr code={invite.code} /> : null}
+      {showQr && !closed ? <InviteRowQr code={invite.code} /> : null}
     </li>
   );
 }
@@ -398,34 +411,56 @@ function InviteListSkeleton() {
 
 export function InvitePanel({ competitionId }: { competitionId: string }) {
   const { state, refresh } = useInviteList(competitionId);
+  return <InvitePanelView competitionId={competitionId} state={state} refresh={refresh} />;
+}
 
+/** The panel without its own fetch, so the team panel can share one list. */
+export function InvitePanelView({
+  competitionId,
+  state,
+  refresh,
+  closed = false,
+}: {
+  competitionId: string;
+  state: InviteListState;
+  refresh: () => Promise<void>;
+  /** Nobody can join any more: keep the list and Revoke, drop creating and sharing. */
+  closed?: boolean;
+}) {
   return (
     <section className="rounded-3xl border border-border bg-background p-5 sm:p-6" aria-labelledby="invite-panel-heading">
       <h2 id="invite-panel-heading" className="text-xl font-extrabold text-foreground">
-        Invite people
+        {closed ? "Invite links" : "Invite people"}
       </h2>
       <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-        Share a link to let people join without hunting for this competition. You&apos;ll only
-        ever see how many people have joined through each link, never who they are or how
-        they&apos;re doing.
+        {closed
+          ? "Nobody can join with these links now. You can still see how many people used each one, and revoke any you want to switch off for good."
+          : "Share a link to let people join without hunting for this competition. You'll only ever see how many people have joined through each link, never who they are or how they're doing."}
       </p>
 
-      <div className="mt-4">
-        <CreateInviteForm competitionId={competitionId} onCreated={() => void refresh()} />
-      </div>
+      {closed ? null : (
+        <div className="mt-4">
+          <CreateInviteForm competitionId={competitionId} onCreated={() => void refresh()} />
+        </div>
+      )}
 
       <div className="mt-4">
         {state.status === "loading" ? <InviteListSkeleton /> : null}
         {state.status === "error" ? <ErrorBanner message={state.message} /> : null}
         {state.status === "success" && state.invites.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-            No invite links yet — create one above to start sharing.
+            {closed ? "No invite links were created." : "No invite links yet — create one above to start sharing."}
           </p>
         ) : null}
         {state.status === "success" && state.invites.length > 0 ? (
           <ul role="list" className="space-y-3">
             {state.invites.map((invite) => (
-              <InviteRow key={invite.code} invite={invite} onChanged={() => void refresh()} />
+              <InviteRow
+                key={invite.code}
+                invite={invite}
+                closed={closed}
+                onChanged={() => void refresh()}
+              />
             ))}
           </ul>
         ) : null}
