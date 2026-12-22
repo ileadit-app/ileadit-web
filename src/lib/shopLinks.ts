@@ -67,7 +67,7 @@ export type ShopRoundResolution =
       startDate: string;
       endDate: string;
     }
-  | { kind: "finished"; shopName: string };
+  | { kind: "finished"; shopName: string; totalRounds: number };
 
 /**
  * Which round does this shop link open right now?
@@ -107,7 +107,9 @@ export function resolveShopRound(
 
   // `yyyy-MM-dd` strings compare correctly as plain strings.
   const index = rounds.findIndex((r) => today <= r.endDate);
-  if (index === -1) return { kind: "finished", shopName: shop.shopName };
+  if (index === -1) {
+    return { kind: "finished", shopName: shop.shopName, totalRounds: rounds.length };
+  }
 
   // `today <= endDate` on the first such round: either today is inside it
   // (start <= today) or it hasn't started yet (before/between) -> the same

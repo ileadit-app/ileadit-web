@@ -78,7 +78,7 @@ export function ShopInviteLanding({ code }: { code: string }) {
 
   if (state.status === "engine") {
     if (state.shop.status === "finished") {
-      return <FinishedShop shopName={state.shop.shopName} />;
+      return <FinishedShop shopName={state.shop.shopName} roundCount={state.shop.roundCount} />;
     }
     return <InviteCodeLanding code={state.inviteCode} shop={state.shop} initialPreview={state.preview} />;
   }
@@ -87,7 +87,7 @@ export function ShopInviteLanding({ code }: { code: string }) {
   const resolved = resolveShopRound(code, new Date());
 
   if (resolved.kind === "finished") {
-    return <FinishedShop shopName={resolved.shopName} />;
+    return <FinishedShop shopName={resolved.shopName} roundCount={resolved.totalRounds} />;
   }
 
   if (resolved.kind === "round") {

@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Copy, PartyPopper } from "lucide-react";
-import { LogoMark } from "@/components/brand/Logo";
+import { ArrowRight, Check, Copy, Flag, Search } from "lucide-react";
 import { formatShortDate } from "@/lib/competitionDates";
 import {
   buildAppInviteUrl,
@@ -17,7 +16,7 @@ import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/stor
 import { AppStoreBadge, GooglePlayBadge } from "./StoreBadges";
 import { InviteQrCode } from "./InviteQrCode";
 import { InviteWordmark, NAVY_FOCUS } from "./InvitePageShell";
-import { InviteShopCard } from "./InviteShopCard";
+import { InviteShopCard, ShopTile } from "./InviteShopCard";
 
 /**
  * WEB-INVITE-FALLBACK-1: the signed-out view a poster QR lands on when the
@@ -34,9 +33,6 @@ import { InviteShopCard } from "./InviteShopCard";
  * - round finished: `FinishedShop`.
  */
 
-const LINK_CLASSES =
-  "font-bold text-brand-navy underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy";
-
 /** "The Bean Counter · Round 2 of 3, 11 Jan to 17 Jan" */
 export function ShopRoundLine({ shop }: { shop: ShopRoundInfo }) {
   return (
@@ -48,7 +44,7 @@ export function ShopRoundLine({ shop }: { shop: ShopRoundInfo }) {
 }
 
 /** The quiet iPhone-only panel: the code, large, with Copy code beside it. */
-export function CopyCodePanel({ code }: { code: string }) {
+export function CopyCodePanel({ code, shop }: { code: string; shop: boolean }) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const plainCode = normalizeInviteCodeInput(code);
 
@@ -70,7 +66,7 @@ export function CopyCodePanel({ code }: { code: string }) {
   return (
     <section
       aria-label="Your invite code"
-      className="rounded-2xl border-2 border-dashed border-white/40 bg-white/5 p-4"
+      className="relative rounded-2xl border-2 border-dashed border-white/40 bg-white/5 p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -108,7 +104,7 @@ export function CopyCodePanel({ code }: { code: string }) {
       </p>
       <p className="mt-3 text-pretty text-sm leading-relaxed text-white/90">
         After you sign up, tap <strong className="font-bold text-white">Join with a code</strong> and
-        paste it, or just scan the poster again.
+        paste it, or just {shop ? "scan the poster" : "open this link"} again.
       </p>
     </section>
   );
@@ -235,7 +231,7 @@ export function PosterSignedOut({
 
       <StepsStrip shop={Boolean(shop)} />
 
-      {platform === "ios" ? <CopyCodePanel code={publicCode} /> : null}
+      {platform === "ios" ? <CopyCodePanel code={publicCode} shop={Boolean(shop)} /> : null}
 
       <ScanNote shop={Boolean(shop)} className="text-center text-sm" />
     </div>
@@ -243,31 +239,43 @@ export function PosterSignedOut({
 }
 
 /** The shop's rounds are all over: say so, and still offer the game. */
-export function FinishedShop({ shopName }: { shopName: string }) {
+export function FinishedShop({ shopName, roundCount }: { shopName: string; roundCount: number }) {
+  const platform = usePlatform();
   return (
-    <div className="mx-auto max-w-lg px-5 py-16 text-center sm:px-6">
-      <LogoMark className="mx-auto h-12 w-12" />
-      <PartyPopper className="mx-auto mt-4 size-8 text-brand-navy" aria-hidden="true" />
-      <h1 className="mt-3 text-2xl font-extrabold text-foreground">
-        {shopName}&apos;s ileadit rounds have finished. Thanks for playing!
-      </h1>
-      <p className="mt-2 text-base text-muted-foreground">
-        You can still get the game and join other competitions.
-      </p>
-      <div className="mt-6 flex flex-col items-center gap-3">
-        <Link
-          href="/download"
-          className="inline-flex h-12 w-full max-w-xs items-center justify-center rounded-full border border-[rgba(25,47,95,0.15)] bg-brand-gold px-6 text-base font-bold text-brand-navy transition-colors hover:bg-brand-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
-        >
-          Get the game anyway
-        </Link>
+    <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col gap-6 px-5 pb-8 pt-6">
+      <header>
+        <InviteWordmark />
+      </header>
+
+      <section className="rounded-[28px] bg-white p-6 text-center text-brand-navy shadow-[0_6px_0_0_rgba(0,0,0,0.25)]">
+        <div className="mx-auto flex w-fit items-center gap-3">
+          <ShopTile muted />
+          <Flag className="size-8 text-brand-coral" aria-hidden="true" />
+        </div>
+        <h1 className="mt-4 text-balance text-[28px] font-extrabold leading-tight tracking-tight">
+          This shop&apos;s rounds have finished
+        </h1>
+        <p className="mt-2 text-pretty text-[15px] font-medium leading-relaxed text-brand-navy/80 [overflow-wrap:anywhere]">
+          {roundCount > 1 ? `All ${roundCount} rounds at ${shopName} are done.` : `The round at ${shopName} is done.`}{" "}
+          Thanks for stopping by, there&apos;s plenty more to play.
+        </p>
+      </section>
+
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-bold uppercase tracking-widest text-brand-gold">Play anyway</h2>
+        <PlatformStoreArea platform={platform} />
         <Link
           href="/"
-          className="inline-flex h-12 w-full max-w-xs items-center justify-center rounded-full border border-brand-navy/30 bg-card px-6 text-base font-bold text-brand-navy transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
+          className={`flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-white/70 px-5 text-base font-bold text-white transition-colors hover:bg-white/10 ${NAVY_FOCUS}`}
         >
+          <Search className="size-5" aria-hidden="true" />
           Look for other competitions
         </Link>
       </div>
+
+      <p className="mt-auto text-pretty text-center text-sm text-white/90">
+        Download the game to find rounds near you, every Monday.
+      </p>
     </div>
   );
 }
