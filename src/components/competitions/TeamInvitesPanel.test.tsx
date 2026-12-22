@@ -127,6 +127,15 @@ describe("TeamInvitesPanel", () => {
     expect(engine.createInvite.mock.calls).toEqual([[sent]]);
   });
 
+  it("keeps the label within the engine's limit for a team named in emoji", async () => {
+    const teams = [{ id: "t1", name: "🎉".repeat(30), colour: "#1F7A46" }, competition.teams[1]];
+    engine.createInvite.mockReturnValue({ code: "K7M4PQX2", displayCode: "K7M4-PQX2", url: "x" });
+    render(<TeamInvitesPanel competition={{ ...competition, teams }} />);
+    fireEvent.click(await createIn("t1"));
+    await waitFor(() => expect(engine.createInvite).toHaveBeenCalledTimes(1));
+    expect(engine.createInvite.mock.calls[0][0].label).toBe("🎉".repeat(20));
+  });
+
   it("recovers from a failed list", async () => {
     engine.listInvites.mockImplementationOnce(() => {
       throw refusal("unavailable");
