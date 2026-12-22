@@ -23,6 +23,22 @@ export function formatShortDate(value: string | null): string | null {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(date);
 }
 
+/** `"Mon 11 to Sun 17 Jan"`: the invite page's round dates. The first month is
+ * named only when the range crosses into another one ("Mon 28 Dec to Sun 3
+ * Jan"). `null` when either day is missing or unreadable. */
+export function formatWeekdayRange(startDay: string | null, endDay: string | null): string | null {
+  const start = startDay ? parseLocalDate(startDay) : null;
+  const end = endDay ? parseLocalDate(endDay) : null;
+  if (!start || !end) return null;
+  const part = (date: Date, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-GB", options).format(date);
+  const label = (date: Date, withMonth: boolean) =>
+    `${part(date, { weekday: "short" })} ${date.getDate()}${withMonth ? ` ${part(date, { month: "short" })}` : ""}`;
+  const sameMonth =
+    start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  return `${label(start, !sameMonth)} to ${label(end, true)}`;
+}
+
 /** Approximate "day N of the competition" from the competition's own
  * `startDate` calendar and the VIEWER's local today — the engine's
  * `closeDays` job is the real authority on which day is scored; this is

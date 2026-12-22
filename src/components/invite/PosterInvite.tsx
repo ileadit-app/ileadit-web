@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, PartyPopper } from "lucide-react";
 import { LogoMark } from "@/components/brand/Logo";
-import { CompetitionStatusChip } from "@/components/status/CompetitionStatusChip";
 import { formatShortDate } from "@/lib/competitionDates";
 import {
   buildAppInviteUrl,
@@ -17,6 +16,8 @@ import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { AppStoreBadge, GooglePlayBadge } from "./StoreBadges";
 import { InviteQrCode } from "./InviteQrCode";
+import { InviteWordmark } from "./InvitePageShell";
+import { InviteShopCard } from "./InviteShopCard";
 
 /**
  * WEB-INVITE-FALLBACK-1: the signed-out view a poster QR lands on when the
@@ -190,38 +191,13 @@ export function PosterSignedOut({
   const redirect = `/invite/${publicCode}`;
 
   return (
-    <div className="mx-auto max-w-lg px-5 py-10 text-center sm:px-6">
-      <LogoMark className="mx-auto h-12 w-12" />
+    <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col gap-5 px-5 pb-8 pt-6 text-white">
+      <header className="flex items-center justify-between text-left">
+        <InviteWordmark />
+        <span className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold">You&apos;re invited</span>
+      </header>
 
-      <div className="mt-4 space-y-2">
-        {shop ? (
-          <ShopRoundLine shop={shop} />
-        ) : (
-          <div className="flex justify-center">
-            <CompetitionStatusChip status={preview.status} startDate={preview.startDate} />
-          </div>
-        )}
-        <h1 className="text-2xl font-extrabold text-foreground">
-          {preview.competitionName ?? "You've been invited to play"}
-        </h1>
-        {preview.description ? (
-          <p data-testid="invite-prize" className="text-base font-bold text-brand-navy">
-            {preview.description}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          {shop ? null : (
-            <span>
-              {formatShortDate(preview.startDate) ?? "TBC"} – {formatShortDate(preview.endDate) ?? "TBC"}
-            </span>
-          )}
-          {preview.playerCount !== null ? (
-            <span data-testid="invite-player-count">
-              {preview.playerCount} {preview.playerCount === 1 ? "player" : "players"} joined
-            </span>
-          ) : null}
-        </div>
-      </div>
+      <InviteShopCard preview={preview} shop={shop} />
 
       <div className="mt-6">
         <PlatformStoreArea platform={platform} shareUrl={shareUrl} />
