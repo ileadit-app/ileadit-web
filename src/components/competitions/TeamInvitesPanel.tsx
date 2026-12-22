@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Info, Lock, Plus, QrCode } from "lucide-react";
 import { ErrorBanner } from "@/components/auth/formFields";
 import { SECONDARY_BUTTON_LIGHT_CLASSNAME } from "@/components/ui/buttonStyles";
@@ -9,10 +9,9 @@ import {
   buildInviteUrl,
   createInvite,
   inviteCallableFailureMessage,
-  previewInvite,
-  type InviteSummary,
+  isInvitesClosedFailure,
 } from "@/lib/invites";
-import { areTeamsLocked, findTeamImbalance, type CompetitionTeam } from "@/lib/teams";
+import { areTeamsLocked, findTeamImbalance, teamInviteLabel, type CompetitionTeam } from "@/lib/teams";
 import { CopyLinkButton, InvitePanelView, InviteRowQr, useInviteList } from "./InvitePanel";
 
 /**
@@ -30,8 +29,18 @@ type TeamCompetition = Pick<
 export function TeamInvitesPanel({ competition }: { competition: TeamCompetition }) {
   // The page can stay open past the lock, so Create checks again and flips this.
   const [lockSeen, setLockSeen] = useState(false);
-  if (lockSeen || areTeamsLocked(competition)) return <LockedTeams competition={competition} />;
-  return <OpenTeams competition={competition} onLocked={() => setLockSeen(true)} />;
+  const list = useInviteList(competition.id);
+  const locked = lockSeen || areTeamsLocked(competition);
+  return (
+    <div className="space-y-4">
+      {locked ? (
+        <LockedTeams competition={competition} />
+      ) : (
+        <OpenTeams competition={competition} list={list} onLocked={() => setLockSeen(true)} />
+      )}
+      <InvitePanelView competitionId={competition.id} {...list} closed={locked} />
+    </div>
+  );
 }
 
 function LockedTeams({ competition }: { competition: TeamCompetition }) {
@@ -52,135 +61,77 @@ function LockedTeams({ competition }: { competition: TeamCompetition }) {
   );
 }
 
-function OpenTeams({ competition, onLocked }: { competition: TeamCompetition; onLocked: () => void }) {
-  const { state, refresh } = useInviteList(competition.id);
+function OpenTeams({
+  competition,
+  list: { state, refresh },
+  onLocked,
+}: {
+  competition: TeamCompetition;
+  list: ReturnType<typeof useInviteList>;
+  onLocked: () => void;
+}) {
   const active =
     state.status === "success" ? state.invites.filter((invite) => invite.status === "active") : [];
-  const lookup = useInviteTeams(active);
   const imbalance = findTeamImbalance(competition.teams, competition.teamSizes);
 
-  const retry = () => {
-    lookup.retry();
-    if (state.status === "error") void refresh();
-  };
-
   return (
-    <div className="space-y-4">
-      <TeamsSection>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-          Send each team its own link. Anyone who uses it joins that team. Teams lock at the end of day 1.
-        </p>
-        {imbalance ? (
-          <Notice
-            icon={<Info className="size-5 shrink-0" aria-hidden="true" />}
-            title="Teams differ in size by more than 2"
+    <TeamsSection>
+      <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+        Send each team its own link. Anyone who uses it joins that team. Teams lock at the end of day 1.
+      </p>
+      {imbalance ? (
+        <Notice
+          icon={<Info className="size-5 shrink-0" aria-hidden="true" />}
+          title="Teams differ in size by more than 2"
+        >
+          {imbalance.biggest.name} has {imbalance.biggest.size} and {imbalance.smallest.name} has{" "}
+          {imbalance.smallest.size}. Even teams make a fairer game.
+        </Notice>
+      ) : null}
+      {state.status === "error" ? (
+        <div className="mt-4">
+          <ErrorBanner message="We couldn't load the team links." />
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className={`${SECONDARY_BUTTON_LIGHT_CLASSNAME} h-11 px-5 text-sm`}
           >
-            {imbalance.biggest.name} has {imbalance.biggest.size} and {imbalance.smallest.name} has{" "}
-            {imbalance.smallest.size}. Even teams make a fairer game.
-          </Notice>
-        ) : null}
-        {state.status === "error" || lookup.failed ? (
-          <div className="mt-4">
-            <ErrorBanner message="We couldn't load all the team links." />
-            <button
-              type="button"
-              onClick={retry}
-              className={`${SECONDARY_BUTTON_LIGHT_CLASSNAME} h-11 px-5 text-sm`}
-            >
-              Try again
-            </button>
-          </div>
-        ) : null}
-        <TeamList competition={competition}>
-          {(team) => {
-            const invite = active.find((i) => lookup.teamOf(i) === team.id);
-            if (invite) return <TeamLink team={team} code={invite.code} />;
-            // Never offer Create while an unidentified link might be this team's.
-            if (state.status === "error" || lookup.failed) {
-              return (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  This team&apos;s link isn&apos;t available right now.
-                </p>
-              );
-            }
-            if (state.status === "loading" || active.some((i) => lookup.teamOf(i) === undefined)) {
-              return (
-                <div role="status" className="mt-3 h-11 max-w-xs animate-pulse rounded-full bg-muted">
-                  <span className="sr-only">Checking for a link…</span>
-                </div>
-              );
-            }
+            Try again
+          </button>
+        </div>
+      ) : null}
+      <TeamList competition={competition}>
+        {(team) => {
+          // An invite without a `teamId` is a general one, listed below only.
+          const invite = active.find((i) => i.teamId === team.id);
+          if (invite) return <TeamLink team={team} code={invite.code} />;
+          // Never offer Create while this team might already have a link.
+          if (state.status === "error") {
             return (
-              <CreateTeamLink
-                competition={competition}
-                team={team}
-                onLocked={onLocked}
-                onCreated={(code) => {
-                  lookup.remember(code, team.id);
-                  return refresh();
-                }}
-              />
+              <p className="mt-3 text-sm text-muted-foreground">
+                This team&apos;s link isn&apos;t available right now.
+              </p>
             );
-          }}
-        </TeamList>
-      </TeamsSection>
-      <InvitePanelView competitionId={competition.id} state={state} refresh={refresh} />
-    </div>
+          }
+          if (state.status === "loading") {
+            return (
+              <div role="status" className="mt-3 h-11 max-w-xs animate-pulse rounded-full bg-muted">
+                <span className="sr-only">Checking for a link…</span>
+              </div>
+            );
+          }
+          return (
+            <CreateTeamLink
+              competition={competition}
+              team={team}
+              onLocked={onLocked}
+              onCreated={refresh}
+            />
+          );
+        }}
+      </TeamList>
+    </TeamsSection>
   );
-}
-
-/**
- * Which team each active invite is for. `teamId` is used if `listInvites`
- * sends it. The contract only promises it on `previewInvite`, so any invite
- * without one is looked up there. `teamOf` answers `undefined` until known and
- * `null` for a general invite.
- */
-function useInviteTeams(active: InviteSummary[]) {
-  const [known, setKnown] = useState<Record<string, string | null>>({});
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  const teamOf = (invite: InviteSummary) => asTeamId(invite.teamId) ?? known[invite.code];
-  const unknownCodes = active
-    .filter((invite) => teamOf(invite) === undefined)
-    .map((invite) => invite.code)
-    .join(",");
-
-  useEffect(() => {
-    if (!unknownCodes) return;
-    let cancelled = false;
-    Promise.all(
-      unknownCodes.split(",").map(async (code) => ({ code, outcome: await previewInvite(code) })),
-    ).then((results) => {
-      if (cancelled) return;
-      const found: Record<string, string | null> = {};
-      for (const { code, outcome } of results) {
-        if (outcome.status !== "success") continue;
-        found[code] = outcome.result.available ? (asTeamId(outcome.result.teamId) ?? null) : null;
-      }
-      setKnown((previous) => ({ ...previous, ...found }));
-      setFailed(results.some(({ outcome }) => outcome.status === "failure"));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [unknownCodes, attempt]);
-
-  const remember = useCallback(
-    (code: string, teamId: string) => setKnown((previous) => ({ ...previous, [code]: teamId })),
-    [],
-  );
-  const retry = useCallback(() => {
-    setFailed(false);
-    setAttempt((n) => n + 1);
-  }, []);
-
-  // A failure only matters while a link is still unidentified.
-  return { teamOf, failed: failed && unknownCodes !== "", remember, retry };
-}
-
-function asTeamId(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
 }
 
 function CreateTeamLink({
@@ -191,7 +142,7 @@ function CreateTeamLink({
 }: {
   competition: TeamCompetition;
   team: CompetitionTeam;
-  onCreated: (code: string) => Promise<void>;
+  onCreated: () => Promise<void>;
   onLocked: () => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -207,10 +158,13 @@ function CreateTeamLink({
     const outcome = await createInvite({
       competitionId: competition.id,
       teamId: team.id,
-      label: team.name,
+      label: teamInviteLabel(team.name),
     });
     if (outcome.status === "success") {
-      await onCreated(outcome.result.code);
+      await onCreated();
+    } else if (isInvitesClosedFailure(outcome.failure)) {
+      onLocked();
+      return;
     } else {
       setError(inviteCallableFailureMessage(outcome.failure));
     }
@@ -310,7 +264,7 @@ function TeamList({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="flex min-w-0 items-center gap-3">
                 <span
-                  className="size-4 shrink-0 rounded-full"
+                  className="size-4 shrink-0 rounded-full border border-muted-foreground"
                   style={{ backgroundColor: team.colour }}
                   aria-hidden="true"
                 />

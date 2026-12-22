@@ -63,6 +63,26 @@ export function initialTeamDrafts(): TeamDraft[] {
   ];
 }
 
+/** Trimmed length in characters, counted as the engine counts them: an emoji is
+ * one, although `String.length` says two. */
+export function teamNameLength(name: string): number {
+  return Array.from(name.trim()).length;
+}
+
+/** The engine's `createInvite` limit, measured with `String.length`. */
+const INVITE_LABEL_MAX_LENGTH = 40;
+
+/** The team name as an invite label. A valid name full of emoji can be over the
+ * label limit, so it is cut between characters. */
+export function teamInviteLabel(name: string): string {
+  let label = "";
+  for (const character of name) {
+    if (label.length + character.length > INVITE_LABEL_MAX_LENGTH) break;
+    label += character;
+  }
+  return label;
+}
+
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F-\u009F]/;
 
@@ -75,7 +95,7 @@ export function validateTeamDrafts(drafts: readonly TeamDraft[]): Record<number,
     const folded = name.toLowerCase();
     if (!name) {
       errors[draft.key] = "Give this team a name.";
-    } else if (name.length > TEAM_NAME_MAX_LENGTH) {
+    } else if (teamNameLength(name) > TEAM_NAME_MAX_LENGTH) {
       errors[draft.key] = `Keep the team name to ${TEAM_NAME_MAX_LENGTH} characters or fewer.`;
     } else if (CONTROL_CHARACTERS.test(name)) {
       errors[draft.key] = "Use plain text only for the team name.";
