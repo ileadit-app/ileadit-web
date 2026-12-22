@@ -50,7 +50,7 @@ function AppStoreComingSoon({ size }: { size: BadgeSize }) {
     <div
       data-testid="app-store-coming-soon"
       className={`flex w-full items-center gap-3 rounded-2xl border border-white/70 bg-black text-left text-white ${
-        size === "lg" ? "min-h-[68px] px-5" : "min-h-14 px-4"
+        size === "lg" ? "min-h-[68px] px-5 shadow-[0_4px_0_0_rgba(0,0,0,0.35)]" : "min-h-14 px-4"
       }`}
     >
       <Clock className={`${size === "lg" ? "size-8" : "size-7"} shrink-0`} aria-hidden="true" />

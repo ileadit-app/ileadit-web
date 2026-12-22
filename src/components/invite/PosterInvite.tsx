@@ -68,7 +68,7 @@ export function CopyCodePanel({ code, shop }: { code: string; shop: boolean }) {
       aria-label="Your invite code"
       className="relative rounded-2xl border-2 border-dashed border-white/40 bg-white/5 p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 min-[380px]:gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-white/80">Your invite code</p>
           <p
@@ -84,7 +84,7 @@ export function CopyCodePanel({ code, shop }: { code: string; shop: boolean }) {
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className={`flex min-h-12 min-w-[116px] items-center justify-center gap-2 rounded-[14px] border-2 border-white/70 px-4 text-[15px] font-bold text-white transition-colors hover:bg-white/10 ${NAVY_FOCUS}`}
+          className={`flex min-h-12 min-w-[116px] max-w-max grow basis-[116px] items-center justify-center gap-2 rounded-[14px] border-2 border-white/70 px-4 text-[15px] font-bold text-white transition-colors hover:bg-white/10 ${NAVY_FOCUS}`}
         >
           {copyState === "copied" ? (
             <Check className="size-4" aria-hidden="true" />
