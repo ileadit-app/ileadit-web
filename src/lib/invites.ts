@@ -5,6 +5,7 @@ import { getFunctionsClient } from "./functions";
 import type { CompetitionStatus } from "./competitionDetail";
 import type { ShopRoundInfo } from "./shopLinks";
 import {
+  readCapacityReason,
   readTeamJoinReason,
   toCompetitionMembershipFailure,
   competitionMembershipFailureMessage,
@@ -485,7 +486,7 @@ export async function acceptInvite(
         return { status: "failure", failure: { kind: "age-not-confirmed", failure } };
       }
     }
-    if (readTeamJoinReason(error)) {
+    if (readTeamJoinReason(error) || readCapacityReason(error)) {
       return {
         status: "failure",
         failure: { kind: "join-refused", failure: toCompetitionMembershipFailure(error) },

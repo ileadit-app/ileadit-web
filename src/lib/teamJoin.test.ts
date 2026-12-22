@@ -149,6 +149,36 @@ describe("team refusals, by details.reason", () => {
     expect(competitionMembershipFailureMessage(joined.failure, "join")).toMatch(words);
   });
 
+  // `competition_full` is the engine's own spelling.
+  const capacity: [string, string, RegExp][] = [
+    ["competition_full", "competition-full", /^This competition is full/],
+    ["rate-limited", "rate-limited", /^You've tried too many times.*try again\.$/],
+  ];
+
+  describe.each(["true", ""])("with the teams flag %j", (flag) => {
+    it.each(capacity)("%s has its own words from both callables", async (wire, reason, words) => {
+      vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", flag);
+      call.mockRejectedValue(refusal("resource-exhausted", wire));
+
+      const accepted = await acceptInvite("K7M4PQX2");
+      if (accepted.status !== "failure") throw new Error("expected a failure");
+      expect(accepted.failure).toMatchObject({ kind: "join-refused", failure: { reason } });
+      expect(acceptInviteFailureMessage(accepted.failure)).toMatch(words);
+      expect(acceptInviteFailureMessage(accepted.failure)).not.toMatch(/invite/i);
+
+      const joined = await joinCompetition("c1");
+      if (joined.status !== "failure") throw new Error("expected a failure");
+      expect(joined.failure.reason).toBe(reason);
+      expect(competitionMembershipFailureMessage(joined.failure, "join")).toMatch(words);
+    });
+  });
+
+  it("does not guess at a resource-exhausted refusal with no known reason", async () => {
+    call.mockRejectedValue(refusal("resource-exhausted", "something-new"));
+    expect(await joinCompetition("c1")).toMatchObject({ failure: { reason: "unknown" } });
+    expect(await acceptInvite("K7M4PQX2")).toMatchObject({ failure: { kind: "invite-unavailable" } });
+  });
+
   it("changes nothing with the flag off", async () => {
     vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
     call.mockRejectedValue(refusal("resource-exhausted", "team-full"));

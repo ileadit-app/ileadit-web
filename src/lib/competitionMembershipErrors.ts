@@ -70,8 +70,25 @@ export function readTeamJoinReason(error: unknown): TeamJoinReason | null {
   return TEAM_JOIN_REASONS.find((r) => r === reason) ?? null;
 }
 
+/** The other two `resource-exhausted` refusals. The engine spells the first one
+ * with an underscore (`callables/{joinCompetition,acceptInvite}.ts`). */
+const CAPACITY_REASONS = {
+  competition_full: "competition-full",
+  "rate-limited": "rate-limited",
+} as const;
+export type CapacityReason = (typeof CAPACITY_REASONS)[keyof typeof CAPACITY_REASONS];
+
+/** A full competition or the rate limit, told apart by `details.reason`, or null. */
+export function readCapacityReason(error: unknown): CapacityReason | null {
+  if (!isFunctionsError(error) || error.code !== "functions/resource-exhausted") return null;
+  const reason = (error.details as { reason?: unknown } | null | undefined)?.reason;
+  if (reason === "competition_full" || reason === "rate-limited") return CAPACITY_REASONS[reason];
+  return null;
+}
+
 export type CompetitionMembershipFailureReason =
   | TeamJoinReason
+  | CapacityReason
   | "not-found"
   | "not-joinable"
   | "missing-game-state"
@@ -110,9 +127,9 @@ export function toCompetitionMembershipFailure(error: unknown): CompetitionMembe
     };
   }
 
-  const teamReason = readTeamJoinReason(error);
-  if (teamReason) {
-    return { reason: teamReason, code: error.code, message: error.message, cause: error };
+  const refusedReason = readTeamJoinReason(error) ?? readCapacityReason(error);
+  if (refusedReason) {
+    return { reason: refusedReason, code: error.code, message: error.message, cause: error };
   }
 
   if (error.code === "functions/not-found") {
@@ -193,6 +210,10 @@ export function competitionMembershipFailureMessage(
       return "That team is full. Choose another team.";
     case "team-joins-closed":
       return "Teams are locked, so nobody else can join. Joining closed at the end of day 1.";
+    case "competition-full":
+      return "This competition is full, so nobody else can join.";
+    case "rate-limited":
+      return "You've tried too many times in a short while. Wait a few minutes, then try again.";
     case "missing-game-state":
       return "Your account isn't fully set up yet. Sign out and back in, then try again.";
     case "config-not-seeded":
