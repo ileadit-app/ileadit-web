@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, PartyPopper } from "lucide-react";
+import { ArrowRight, Check, Copy, PartyPopper } from "lucide-react";
 import { LogoMark } from "@/components/brand/Logo";
 import { formatShortDate } from "@/lib/competitionDates";
 import {
@@ -168,19 +168,31 @@ function StepsStrip({ shop }: { shop: boolean }) {
     shop ? "You're in this week's round" : "You're in the competition",
   ];
   return (
-    <ol role="list" aria-label="How to join" className="grid grid-cols-3 gap-2 text-center">
+    <ol role="list" aria-label="How it works" className="flex items-stretch gap-1">
       {steps.map((label, index) => (
-        <li key={label} className="flex flex-col items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="flex size-8 items-center justify-center rounded-full bg-brand-navy text-sm font-bold text-on-navy-foreground"
-          >
-            {index + 1}
-          </span>
-          <span className="text-sm font-bold leading-tight text-foreground">{label}</span>
+        <li key={label} className="flex flex-1 items-center gap-1">
+          <div className="flex h-full flex-1 flex-col items-center gap-2 rounded-2xl bg-white/10 px-2 py-3 text-center">
+            <span className="flex size-8 items-center justify-center rounded-full bg-brand-gold text-base font-extrabold text-brand-navy">
+              {index + 1}
+            </span>
+            <span className="text-balance text-[13px] font-bold leading-tight text-white">{label}</span>
+          </div>
+          {index < steps.length - 1 ? (
+            <ArrowRight className="size-4 shrink-0 text-brand-gold" aria-hidden="true" />
+          ) : null}
         </li>
       ))}
     </ol>
+  );
+}
+
+function ScanNote({ shop, className }: { shop: boolean; className: string }) {
+  return (
+    <p className={`text-pretty leading-relaxed text-white/90 ${className}`}>
+      {shop
+        ? "Scan the poster any day and you join this week's round. Days before you join score 0."
+        : "You can join on any day. Days before you join score 0."}
+    </p>
   );
 }
 
@@ -200,7 +212,6 @@ export function PosterSignedOut({
   const publicCode = shop ? shop.code : code;
   const shareUrl = buildInviteUrl(publicCode);
   const displayCode = normalizeInviteCodeInput(publicCode);
-  const redirect = `/invite/${publicCode}`;
 
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col gap-5 px-5 pb-8 pt-6 text-white">
@@ -216,14 +227,7 @@ export function PosterSignedOut({
         {isPhone ? <OpenAppLink code={code} className="justify-center" /> : null}
       </div>
 
-      <div className="mt-8 rounded-3xl border border-border bg-card p-5">
-        <StepsStrip shop={Boolean(shop)} />
-        <p className="mt-4 text-sm text-muted-foreground">
-          {shop
-            ? "Scan any day and you join this week's round. Days before you join score 0."
-            : "You can join on any day. Days before you join score 0."}
-        </p>
-      </div>
+      <StepsStrip shop={Boolean(shop)} />
 
       {platform === "ios" ? (
         <div className="mt-4">
@@ -231,12 +235,7 @@ export function PosterSignedOut({
         </div>
       ) : null}
 
-      <p className="mt-6 text-sm text-muted-foreground">
-        Already playing?{" "}
-        <Link href={`/login?redirect=${encodeURIComponent(redirect)}`} className={LINK_CLASSES}>
-          Sign in to join here.
-        </Link>
-      </p>
+      <ScanNote shop={Boolean(shop)} className="text-center text-sm" />
     </div>
   );
 }
