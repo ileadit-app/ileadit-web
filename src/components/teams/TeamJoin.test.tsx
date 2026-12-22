@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { InviteCodeLanding } from "@/components/invite/InviteCodeLanding";
+import { ShopInviteLanding } from "@/components/invite/ShopInviteLanding";
 import { InviteLanding } from "@/components/invite/InviteLanding";
 import { CompetitionDetail } from "@/components/competitions/CompetitionDetail";
 
@@ -156,6 +157,57 @@ describe("an invite that names no team", () => {
   });
 });
 
+describe("a double click", () => {
+  it.each([
+    ["Join Sales", { teams: [SALES, OPS], teamId: "t1" }, async () => {}],
+    ["Yes, join Sales", { teams: [SALES, OPS] }, async () => {
+      fireEvent.click(await screen.findByRole("radio", { name: /Sales/ }));
+      fireEvent.click(button("Continue with Sales"));
+    }],
+  ])("on %s makes one call", async (name, shown, before) => {
+    preview = shown;
+    renderCode();
+    await before();
+    const join = await screen.findByRole("button", { name });
+    fireEvent.click(join);
+    fireEvent.click(join);
+    expect(await screen.findByText("You're on Sales.")).toBeInTheDocument();
+    expect(joins()).toHaveLength(1);
+  });
+});
+
+describe("a full competition and the rate limit", () => {
+  it.each([
+    ["competition_full", /^This competition is full/],
+    ["rate-limited", /^You've tried too many times/],
+  ])("%s keeps the teams and does not blame the invite or the team", async (reason, words) => {
+    refuse = { code: "resource-exhausted", reason };
+    renderCode();
+    await pick(/Sales/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(words);
+    expect(screen.queryByText(/invite isn't available|team is full/)).toBeNull();
+    expect(button("Yes, join Sales")).toBeEnabled();
+  });
+});
+
+describe("a shop code whose invite has a team", () => {
+  it("names the team and joins with the round's own invite code", async () => {
+    preview = {
+      teams: [SALES, OPS], teamId: "t1", inviteCode: "K7M4PQX2",
+      shop: {
+        code: "BEAN26", shopName: "Bean Shop", roundNumber: 1, roundCount: 4,
+        startDay: "2099-06-01", endDay: "2099-06-14", status: "scheduled",
+      },
+    };
+    render(<ShopInviteLanding code="BEAN26" />);
+    expect(await screen.findByRole("heading", { name: "You're joining Sales" })).toBeInTheDocument();
+    expect(screen.getByText(/Bean Shop/)).toBeInTheDocument();
+    fireEvent.click(button("Join Sales"));
+    expect(await screen.findByText("You're on Sales.")).toBeInTheDocument();
+    expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]);
+  });
+});
+
 describe("an invite for one team", () => {
   beforeEach(() => {
     preview = { teams: [SALES, OPS, FULL], teamId: "t1" };
@@ -256,7 +308,7 @@ describe("a team that fills up while the competition page is open", () => {
   });
 
   it("does not say so while this player's own join is what filled it", async () => {
-    let answer = (_: object) => {};
+    let answer: (value: object) => void = () => {};
     call.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
     const { rerender } = render(<CompetitionDetail competitionId="c1" />);
     await pick(/Operations/);

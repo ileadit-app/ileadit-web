@@ -200,7 +200,7 @@ async function shoot(page, target, name) {
 const called = (calls, name) => calls.filter((c) => c.name === name).map((c) => c.data);
 
 const refusal = (reason) => ({
-  status: reason === "team-full" ? "RESOURCE_EXHAUSTED" : "FAILED_PRECONDITION",
+  status: ["team-full", "competition_full", "rate-limited"].includes(reason) ? "RESOURCE_EXHAUSTED" : "FAILED_PRECONDITION",
   message: "competition is not open for joining",
   details: { reason },
 });
@@ -313,6 +313,84 @@ async function portalJoin(browser, width) {
   await context.close();
 }
 
+/** Real key presses: jsdom does not move through a radio group, so only a browser can show this. */
+async function arrowKeys(browser, width) {
+  const tag = `arrow-keys@${width}`;
+  const { context, page, calls, csp } = await open(browser, width);
+  await signIn(page, `/invite/${CODE}`);
+  await page.getByRole("radio", { name: /Sales/ }).focus();
+  await page.keyboard.press("Space");
+  const seen = [];
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp"]) {
+    await page.keyboard.press(key);
+    seen.push(await page.evaluate(() => {
+      const el = document.activeElement;
+      return `${el.value}${el.checked ? "" : " (not checked)"}`;
+    }));
+  }
+  check(`${tag}: move the choice, wrap round and skip the full team`,
+    same(seen, ["t2", "t4", "t1", "t4", "t2"]), seen.join(" "));
+  check(`${tag}: the button follows the choice`, await button(page, "Continue with Operations").isEnabled());
+  check(`${tag}: nothing is sent`, called(calls, "acceptInvite").length === 0);
+  await layout(page, tag, csp);
+  await context.close();
+}
+
+async function doubleClicks(browser, width) {
+  for (const [name, preview] of [
+    ["Join Sales", { ...PREVIEW, teamId: "t1" }],
+    ["Yes, join Sales", PREVIEW],
+  ]) {
+    const { context, page, calls } = await open(browser, width, { preview });
+    await signIn(page, `/invite/${CODE}`);
+    if (!preview.teamId) await choose(page, /Sales/);
+    await button(page, name).dblclick();
+    await page.getByText("You're on Sales.").waitFor();
+    check(`double-click@${width}: "${name}" makes one call`, called(calls, "acceptInvite").length === 1);
+    await context.close();
+  }
+}
+
+async function limits(browser, width) {
+  for (const [reason, words] of [
+    ["competition_full", /^This competition is full/],
+    ["rate-limited", /^You've tried too many times/],
+  ]) {
+    const tag = `${reason}@${width}`;
+    const { context, page, csp } = await open(browser, width, {
+      refuse: (name) => (name === "acceptInvite" ? refusal(reason) : null),
+    });
+    await signIn(page, `/invite/${CODE}`);
+    await choose(page, /Sales/);
+    await button(page, "Yes, join Sales").click();
+    await page.getByText(words).waitFor();
+    check(`${tag}: does not call the invite dead`, (await page.getByText(/invite isn't available/).count()) === 0);
+    await layout(page, tag, csp);
+    await shoot(page, card(page), `${reason}-${width}`);
+    await context.close();
+  }
+}
+
+async function shopWithTeam(browser, width) {
+  const tag = `shop-with-team@${width}`;
+  const { context, page, calls, csp } = await open(browser, width, {
+    preview: {
+      ...PREVIEW, teamId: "t1", inviteCode: CODE,
+      shop: {
+        code: "BEAN26", shopName: "Bean Shop", roundNumber: 1, roundCount: 4,
+        startDay: "2099-06-01", endDay: "2099-06-14", status: "scheduled",
+      },
+    },
+  });
+  await signIn(page, "/invite/BEAN26");
+  await page.getByRole("heading", { name: "You're joining Sales" }).waitFor();
+  await layout(page, tag, csp);
+  await button(page, "Join Sales").click();
+  await page.getByText("You're on Sales.").waitFor();
+  check(`${tag}: joins with the round's own code`, same(called(calls, "acceptInvite"), [{ code: CODE }]));
+  await context.close();
+}
+
 async function signedOut(browser, width) {
   for (const [name, preview, words] of [
     ["team", { ...PREVIEW, teamId: "t1" }, /You're joining Sales/],
@@ -370,6 +448,10 @@ async function flagOff(browser) {
         await fullTeam(browser, width);
         await joinsClosed(browser, width);
         await portalJoin(browser, width);
+        await arrowKeys(browser, width);
+        await doubleClicks(browser, width);
+        await limits(browser, width);
+        await shopWithTeam(browser, width);
         await signedOut(browser, width);
       }
     } else {
