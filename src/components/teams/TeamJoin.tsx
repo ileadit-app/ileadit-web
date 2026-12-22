@@ -3,7 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Lock } from "lucide-react";
 import { CTA_CLASSES, SECONDARY_CTA_CLASSES } from "@/components/invite/InviteStates";
-import type { CompetitionMembershipFailureReason } from "@/lib/competitionMembershipErrors";
+import {
+  TEAM_FULL_MESSAGE,
+  type CompetitionMembershipFailureReason,
+} from "@/lib/competitionMembershipErrors";
 import type { InviteTeams, JoinableTeam } from "@/lib/teamJoin";
 import { TeamBadge } from "./TeamBadge";
 
@@ -141,7 +144,15 @@ function TeamPicker({ teams, onJoin }: { teams: readonly JoinableTeam[]; onJoin:
   const [foundFull, setFoundFull] = useState<readonly string[]>([]);
 
   const options = teams.map((t) => (foundFull.includes(t.id) ? { ...t, full: true } : t));
-  const picked = options.find((t) => t.id === choice && !t.full) ?? null;
+  const chosen = options.find((t) => t.id === choice) ?? null;
+  // The list is live on the competition page, so this player's own join can fill
+  // the team before the answer arrives: a pending join keeps its confirm step.
+  const picked = chosen && (pending || !chosen.full) ? chosen : null;
+  if (confirming && chosen && !picked) {
+    setConfirming(false);
+    setChoice(null);
+    setError(TEAM_FULL_MESSAGE);
+  }
   const onConfirmStep = confirming && picked !== null;
 
   // The button that was just pressed is gone after a step change, so move
@@ -168,7 +179,7 @@ function TeamPicker({ teams, onJoin }: { teams: readonly JoinableTeam[]; onJoin:
     }
   }
 
-  if (options.every((t) => t.full)) {
+  if (!pending && options.every((t) => t.full)) {
     return <Notice refusal={foundFull.length > 0}>{ALL_TEAMS_FULL_MESSAGE}</Notice>;
   }
 

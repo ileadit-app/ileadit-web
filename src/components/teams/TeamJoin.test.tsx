@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { InviteCodeLanding } from "@/components/invite/InviteCodeLanding";
 import { InviteLanding } from "@/components/invite/InviteLanding";
 import { CompetitionDetail } from "@/components/competitions/CompetitionDetail";
@@ -229,6 +229,37 @@ describe.each([
     expect(screen.queryByRole("radio")).toBeNull();
     fireEvent.click(button("Join competition"));
     await waitFor(() => expect(joins()).toEqual([["joinCompetition", { competitionId: "c1" }]]));
+  });
+});
+
+describe("a team that fills up while the competition page is open", () => {
+  const fillOperations = () => {
+    detail.value = { ...detail.value, teamSizes: { t1: 9, t2: 10, t3: 10 } };
+  };
+
+  it("says why it went back to the list from the confirm step", () => {
+    const { rerender } = render(<CompetitionDetail competitionId="c1" />);
+    fireEvent.click(screen.getByRole("radio", { name: /Operations/ }));
+    fireEvent.click(button("Continue with Operations"));
+    fillOperations();
+    rerender(<CompetitionDetail competitionId="c1" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("That team is full. Choose another team.");
+    expect(screen.getByRole("radio", { name: /Operations Full/ })).toBeDisabled();
+    expect(button("Choose a team")).toBeDisabled();
+  });
+
+  it("does not say so while this player's own join is what filled it", async () => {
+    let answer = (_: object) => {};
+    call.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const { rerender } = render(<CompetitionDetail competitionId="c1" />);
+    await pick(/Operations/);
+    fillOperations();
+    rerender(<CompetitionDetail competitionId="c1" />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Joining…")).toBeDisabled();
+    await act(async () => answer({ data: { teamId: "t2" } }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 });
 

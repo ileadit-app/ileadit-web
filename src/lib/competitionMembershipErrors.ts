@@ -53,6 +53,8 @@ import { isTeamsEnabled } from "./teams";
 export const INVITE_ONLY_MESSAGE =
   "This competition is invite only. Ask the organiser for an invite code.";
 
+export const TEAM_FULL_MESSAGE = "That team is full. Choose another team.";
+
 /** The four team refusals (engine `services/teamErrors.ts`). `team-full` arrives
  * as `resource-exhausted`, the others as `failed-precondition`. */
 const TEAM_JOIN_REASONS = [
@@ -207,7 +209,7 @@ export function competitionMembershipFailureMessage(
     case "team-unknown":
       return "We couldn't find that team in this competition. Reload the page and try again.";
     case "team-full":
-      return "That team is full. Choose another team.";
+      return TEAM_FULL_MESSAGE;
     case "team-joins-closed":
       return "Teams are locked, so nobody else can join. Joining closed at the end of day 1.";
     case "competition-full":
