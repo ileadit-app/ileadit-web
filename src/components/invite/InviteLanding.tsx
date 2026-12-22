@@ -14,6 +14,7 @@ import {
 import { isDayOneOfActiveCompetition } from "@/lib/competitionDates";
 import { joinCompetition } from "@/lib/joinCompetition";
 import { competitionMembershipFailureMessage } from "@/lib/competitionMembershipErrors";
+import { InviteCard } from "./InvitePageShell";
 
 /**
  * `/invite/[code]` (W6-INVITE) — the page someone lands on from a
@@ -52,6 +53,14 @@ import { competitionMembershipFailureMessage } from "@/lib/competitionMembership
  *    designing for an error the engine cannot produce.
  */
 export function InviteLanding({ competitionId }: { competitionId: string }) {
+  return (
+    <InviteCard>
+      <InviteLandingContent competitionId={competitionId} />
+    </InviteCard>
+  );
+}
+
+function InviteLandingContent({ competitionId }: { competitionId: string }) {
   const { status: authStatus } = useUser();
 
   if (authStatus === "loading") {
@@ -192,7 +201,7 @@ function InviteStatusCard({
 }) {
   return (
     <div
-      className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6"
+      className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6"
       role={live ? "status" : undefined}
       aria-live={live ? "polite" : undefined}
     >
@@ -215,7 +224,7 @@ function InviteStatusCard({
 
 function InviteSkeleton() {
   return (
-    <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6" role="status" aria-live="polite">
+    <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6" role="status" aria-live="polite">
       <div className="mx-auto h-10 w-10 animate-pulse rounded-full bg-muted" />
       <div className="mx-auto mt-4 h-7 w-56 animate-pulse rounded-full bg-muted" />
       <div className="mx-auto mt-3 h-4 w-72 animate-pulse rounded-full bg-muted" />

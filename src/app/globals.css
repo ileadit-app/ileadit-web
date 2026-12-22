@@ -114,6 +114,11 @@ body {
   color: var(--color-foreground);
 }
 
+/* /invite/* is navy edge to edge, including when a phone over-scrolls. */
+body:has([data-invite-page]) {
+  background-color: var(--color-brand-navy);
+}
+
 /*
  * Admin usage page (/admin/usage, WEB-PORTAL-USAGE-1): ten categorical chart
  * colours, copied from the old admin viewer so the numbers read the same. They

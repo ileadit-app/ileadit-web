@@ -23,6 +23,7 @@ import { PosterSignedOut, ShopRoundLine } from "./PosterInvite";
 import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { InviteQrCode } from "./InviteQrCode";
+import { InviteCard } from "./InvitePageShell";
 
 /**
  * `/invite/[code]` — the NEW 8-character invite-code path (WEB-INV-1).
@@ -62,15 +63,27 @@ export function InviteCodeLanding({
   const { status: authStatus } = useUser();
 
   if (previewState.status === "loading") {
-    return <InviteSkeleton />;
+    return (
+      <InviteCard>
+        <InviteSkeleton />
+      </InviteCard>
+    );
   }
 
   if (previewState.status === "unavailable") {
-    return <UnavailableInvite />;
+    return (
+      <InviteCard>
+        <UnavailableInvite />
+      </InviteCard>
+    );
   }
 
   if (authStatus === "loading") {
-    return <InviteSkeleton />;
+    return (
+      <InviteCard>
+        <InviteSkeleton />
+      </InviteCard>
+    );
   }
 
   if (authStatus === "signed-out") {
@@ -78,14 +91,14 @@ export function InviteCodeLanding({
   }
 
   return (
-    <>
+    <InviteCard>
       {shop ? (
         <div className="mx-auto max-w-lg px-5 pt-8 text-center sm:px-6">
           <ShopRoundLine shop={shop} />
         </div>
       ) : null}
       <SignedInInviteCode code={code} preview={previewState.result} />
-    </>
+    </InviteCard>
   );
 }
 
@@ -154,7 +167,7 @@ const CTA_CLASSES =
 
 function InviteSkeleton() {
   return (
-    <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6" role="status" aria-live="polite">
+    <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6" role="status" aria-live="polite">
       <div className="mx-auto h-10 w-10 animate-pulse rounded-full bg-muted" />
       <div className="mx-auto mt-4 h-7 w-56 animate-pulse rounded-full bg-muted" />
       <div className="mx-auto mt-3 h-4 w-72 animate-pulse rounded-full bg-muted" />
@@ -172,7 +185,7 @@ function InviteSkeleton() {
  */
 function UnavailableInvite() {
   return (
-    <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6">
+    <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6">
       <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
       <h1 className="mt-4 text-2xl font-extrabold text-foreground">This invite isn&apos;t available</h1>
       <p className="mt-2 text-base text-muted-foreground">
@@ -190,7 +203,7 @@ function UnavailableInvite() {
 
 function GenericErrorInvite() {
   return (
-    <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6">
+    <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6">
       <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
       <h1 className="mt-4 text-2xl font-extrabold text-foreground">We couldn&apos;t load this invite</h1>
       <p className="mt-2 text-base text-muted-foreground">
@@ -321,7 +334,7 @@ function InvitePreviewCard({
 
   return (
     <div
-      className="mx-auto max-w-lg px-5 py-16 text-center sm:px-6"
+      className="mx-auto max-w-lg px-5 py-10 text-center sm:px-6"
       role={live ? "status" : undefined}
       aria-live={live ? "polite" : undefined}
     >

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { InviteCodeLanding } from "./InviteCodeLanding";
 import { InviteLanding } from "./InviteLanding";
+import { InviteCard } from "./InvitePageShell";
 import { FinishedShop } from "./PosterInvite";
 import {
   normalizeInviteCodeInput,
@@ -65,11 +66,13 @@ export function ShopInviteLanding({ code }: { code: string }) {
 
   if (state.status === "loading") {
     return (
-      <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6" role="status" aria-live="polite">
-        <div className="mx-auto h-10 w-10 animate-pulse rounded-full bg-muted" />
-        <div className="mx-auto mt-4 h-7 w-56 animate-pulse rounded-full bg-muted" />
-        <span className="sr-only">Loading this invite…</span>
-      </div>
+      <InviteCard>
+        <div className="px-5 py-12 text-center" role="status" aria-live="polite">
+          <div className="mx-auto h-10 w-10 animate-pulse rounded-full bg-muted" />
+          <div className="mx-auto mt-4 h-7 w-56 animate-pulse rounded-full bg-muted" />
+          <span className="sr-only">Loading this invite…</span>
+        </div>
+      </InviteCard>
     );
   }
 
