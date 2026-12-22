@@ -83,8 +83,15 @@ function useShopLookup(code: string): ShopState {
 
 export function ShopInviteLanding({ code }: { code: string }) {
   const [attempt, setAttempt] = useState(0);
-  // A new key is a fresh lookup that starts from "loading".
-  return <ShopInviteAttempt key={attempt} code={code} onRetry={() => setAttempt((n) => n + 1)} />;
+  // A new key (another code, or "Try again") is a fresh lookup that starts from
+  // "loading", so one shop's answer is never shown under another shop's link.
+  return (
+    <ShopInviteAttempt
+      key={`${normalizeInviteCodeInput(code)}|${attempt}`}
+      code={code}
+      onRetry={() => setAttempt((n) => n + 1)}
+    />
+  );
 }
 
 function ShopInviteAttempt({ code, onRetry }: { code: string; onRetry: () => void }) {

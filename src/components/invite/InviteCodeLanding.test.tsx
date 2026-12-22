@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { InviteCodeLanding } from "./InviteCodeLanding";
 
 /**
@@ -213,5 +213,76 @@ describe("InviteCodeLanding — signed-in, already a member", () => {
     await waitFor(() => expect(screen.getByText(/already a player/i)).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /join competition/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view competition/i })).toBeInTheDocument();
+  });
+});
+
+describe("InviteCodeLanding: moving from one invite to another", () => {
+  const OTHER_CODE = "BBBB3333";
+  const OTHER = { ...AVAILABLE_ACTIVE, competitionId: "comp2", competitionName: "Lunchtime League" };
+
+  beforeEach(() => {
+    useUserMock.mockReturnValue({ status: "signed-out", user: null });
+  });
+
+  it("fetched previews: shows loading, not the previous competition, then the new one", async () => {
+    let answerSecond: (value: unknown) => void = () => {};
+    previewInviteMock
+      .mockResolvedValueOnce({ status: "success", result: AVAILABLE_ACTIVE })
+      .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+
+    const { rerender } = render(<InviteCodeLanding code={CODE} />);
+    expect(await screen.findByText("Step Champs")).toBeInTheDocument();
+
+    rerender(<InviteCodeLanding code={OTHER_CODE} />);
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading this invite");
+
+    answerSecond({ status: "success", result: OTHER });
+    expect(await screen.findByText("Lunchtime League")).toBeInTheDocument();
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+  });
+
+  it("a late answer for the previous code is ignored", async () => {
+    let answerFirst: (value: unknown) => void = () => {};
+    previewInviteMock
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ status: "success", result: OTHER });
+
+    const { rerender } = render(<InviteCodeLanding code={CODE} />);
+    rerender(<InviteCodeLanding code={OTHER_CODE} />);
+    expect(await screen.findByText("Lunchtime League")).toBeInTheDocument();
+
+    await act(async () => answerFirst({ status: "success", result: AVAILABLE_ACTIVE }));
+    expect(screen.getByText("Lunchtime League")).toBeInTheDocument();
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another code", OTHER_CODE],
+    ["the same code, a newer answer", CODE],
+  ])("a new initialPreview replaces the old one at once (%s)", (_label, nextCode) => {
+    const { rerender } = render(<InviteCodeLanding code={CODE} initialPreview={AVAILABLE_ACTIVE} />);
+    expect(screen.getByText("Step Champs")).toBeInTheDocument();
+
+    rerender(<InviteCodeLanding code={nextCode} initialPreview={OTHER} />);
+    expect(screen.getByText("Lunchtime League")).toBeInTheDocument();
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+    expect(previewInviteMock).not.toHaveBeenCalled();
+  });
+
+  it("a finished join on one invite does not carry over to the next", async () => {
+    useUserMock.mockReturnValue({ status: "signed-in", user: { uid: "u1" } });
+    useOwnMembershipMock.mockReturnValue({ status: "not-member" });
+    acceptInviteMock.mockResolvedValueOnce({
+      status: "success",
+      result: { ok: true, competitionId: "comp1", dayNumber: 3 },
+    });
+    const { rerender } = render(<InviteCodeLanding code={CODE} initialPreview={AVAILABLE_ACTIVE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Join competition" }));
+    expect(await screen.findByText(/Welcome to Step Champs/)).toBeInTheDocument();
+
+    rerender(<InviteCodeLanding code={OTHER_CODE} initialPreview={OTHER} />);
+    expect(screen.queryByText(/Welcome to/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join competition" })).toBeInTheDocument();
   });
 });

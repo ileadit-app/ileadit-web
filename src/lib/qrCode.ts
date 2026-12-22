@@ -29,7 +29,8 @@ export function useQrDataUrl(
   /** Dark module colour as `#rrggbb`. Default: the library's black. */
   darkColor = "#000000",
 ): QrDataUrlState {
-  const [state, setState] = useState<QrDataUrlState>({ status: "loading" });
+  const key = `${width}|${darkColor}|${value ?? ""}`;
+  const [result, setResult] = useState<{ key: string; state: QrDataUrlState } | null>(null);
 
   useEffect(() => {
     if (!value) {
@@ -39,17 +40,19 @@ export function useQrDataUrl(
     let cancelled = false;
     QRCode.toDataURL(value, { width, margin: 1, color: { dark: darkColor, light: "#ffffff" } })
       .then((dataUrl) => {
-        if (!cancelled) setState({ status: "success", dataUrl });
+        if (!cancelled) setResult({ key, state: { status: "success", dataUrl } });
       })
       .catch((error: unknown) => {
         console.error("[useQrDataUrl] QR generation failed", error);
-        if (!cancelled) setState({ status: "error" });
+        if (!cancelled) setResult({ key, state: { status: "error" } });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [value, width, darkColor]);
+  }, [key, value, width, darkColor]);
 
-  return state;
+  // A finished image counts only for the value it was made from: after a change
+  // this is "loading", never the previous link's QR.
+  return result?.key === key ? result.state : { status: "loading" };
 }

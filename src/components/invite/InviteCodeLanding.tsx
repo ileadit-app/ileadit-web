@@ -54,12 +54,7 @@ import {
  * `competitionId` the preview resolves to — invite codes don't carry their
  * own separate membership concept, they just point at a normal competition.
  */
-export function InviteCodeLanding({
-  code,
-  shop,
-  initialPreview,
-  onRetry,
-}: {
+interface InviteCodeLandingProps {
   code: string;
   /** Set when the visitor came in through a shop poster link (`/invite/BEAN26`). */
   shop?: ShopRoundInfo;
@@ -67,7 +62,18 @@ export function InviteCodeLanding({
   initialPreview?: InvitePreviewAvailable;
   /** Shop links only: a FAILED lookup offers "Try again" instead of the uniform card. */
   onRetry?: () => void;
-}) {
+}
+
+/**
+ * Keyed by the link: moving to another invite starts from "loading" with
+ * nothing (preview, join result, copied note) left over from the last one.
+ */
+export function InviteCodeLanding(props: InviteCodeLandingProps) {
+  const key = `${normalizeInviteCodeInput(props.code)}|${props.shop?.code ?? ""}`;
+  return <InviteCodeContent key={key} {...props} />;
+}
+
+function InviteCodeContent({ code, shop, initialPreview, onRetry }: InviteCodeLandingProps) {
   const previewState = usePreviewInvite(code, initialPreview);
   const { status: authStatus } = useUser();
 
@@ -132,9 +138,7 @@ type PreviewState =
   | { status: "available"; result: InvitePreviewAvailable };
 
 function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): PreviewState {
-  const [state, setState] = useState<PreviewState>(
-    initial ? { status: "available", result: initial } : { status: "loading" },
-  );
+  const [fetched, setState] = useState<PreviewState>({ status: "loading" });
 
   useEffect(() => {
     if (initial) return;
@@ -168,7 +172,8 @@ function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): Previ
     };
   }, [code, initial]);
 
-  return state;
+  // Read straight from the prop, never copied into state, so it cannot go stale.
+  return initial ? { status: "available", result: initial } : fetched;
 }
 
 /* ------------------------------------------------------------------ *
@@ -368,7 +373,14 @@ function SignedInInviteCode({
 }) {
   const { user } = useUser();
   if (!user) return null; // Unreachable: caller only renders this once authStatus is "signed-in".
-  return <SignedInInviteCodeContent code={code} preview={preview} uid={user.uid} />;
+  return (
+    <SignedInInviteCodeContent
+      key={`${user.uid}|${preview.competitionId}`}
+      code={code}
+      preview={preview}
+      uid={user.uid}
+    />
+  );
 }
 
 function SignedInInviteCodeContent({

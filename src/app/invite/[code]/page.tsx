@@ -52,7 +52,7 @@ export default function InvitePage({
   }
 
   if (isLegacyCompetitionId(code)) {
-    return <InviteLanding competitionId={code} />;
+    return <InviteLanding key={code} competitionId={code} />;
   }
 
   return (

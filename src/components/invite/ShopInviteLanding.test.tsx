@@ -188,6 +188,26 @@ describe("ShopInviteLanding", () => {
     expectNoInvitation();
   });
 
+  it("moving to another shop code shows loading, then that shop, never the previous one", async () => {
+    let answerSecond: (value: unknown) => void = () => {};
+    previewInviteMock
+      .mockResolvedValueOnce(engineShop("active"))
+      .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+    const { rerender } = render(<ShopInviteLanding code="BEAN26" />);
+    expect(await screen.findByTestId("landing")).toHaveTextContent("Engine Shop");
+
+    rerender(<ShopInviteLanding code="CAKE77" />);
+    expect(screen.queryByTestId("landing")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading this invite");
+
+    const cake = engineShop("active");
+    cake.result.inviteCode = "CAKE4444";
+    cake.result.shop.shopName = "Cake Corner";
+    answerSecond(cake);
+    expect(await screen.findByTestId("landing")).toHaveTextContent("CAKE4444|Cake Corner|3");
+    expect(previewInviteMock).toHaveBeenLastCalledWith("CAKE77");
+  });
+
   it("shows a quiet loading state while the engine answers", () => {
     previewInviteMock.mockReturnValue(new Promise(() => {}));
     render(<ShopInviteLanding code="BEAN26" />);
