@@ -121,33 +121,38 @@ async function openState(browser, state, viewportName) {
         check(`${tag}: no sideways scroll`, scrollW <= VIEWPORTS[viewportName].width, `scrollWidth ${scrollW}`);
         check(`${tag}: no CSP violations`, cspViolations.length === 0, cspViolations[0] || "");
 
+        check(`${tag}: no site menu or site footer`, (await page.locator("nav, footer").count()) === 0);
+        check(`${tag}: no sign-in link`, (await page.getByRole("link", { name: /sign in/i }).count()) === 0);
+
         // Behaviour checks run once per state, on the viewport the visitor would really have.
         if (viewportName === (state.ua === UA.desktop ? "desktop" : "phone")) {
           const text = await page.locator("body").innerText();
           if (state.name === "iphone" || state.name === "plain-invite-iphone") {
-            check(`${tag}: ONE store control: App Store "coming soon" (no listing yet), no Play badge`, /Coming soon to the App Store/.test(text) && (await page.getByAltText("Get it on Google Play").count()) === 0);
-            const openIt = await page.getByRole("link", { name: "Open it" }).getAttribute("href");
+            check(`${tag}: ONE store control: App Store "coming soon" (no listing yet), no Play badge`, /Coming soon to the\s+App Store/i.test(text) && (await page.getByAltText("Get it on Google Play").count()) === 0);
+            const openIt = await page.getByRole("link", { name: "Already have ileadit? Open it" }).getAttribute("href");
             check(`${tag}: Open it deep link`, openIt === "ileadit://invite/AAAA2222", openIt);
             check(`${tag}: three steps`, (await page.locator("ol li").count()) === 3);
             check(`${tag}: scan-any-day note`, /Days before you join score 0\./.test(text));
             const codeText = (await page.getByTestId("invite-code").innerText()).trim();
             check(`${tag}: code panel shows the code`, codeText === (state.name === "iphone" ? "BEAN26" : "AAAA2222"), codeText);
             await page.getByRole("button", { name: /copy code/i }).click();
-            await page.getByText("Copied", { exact: true }).waitFor();
+            await page.getByRole("button", { name: "Copied" }).waitFor();
             const clip = await page.evaluate(() => navigator.clipboard.readText());
             check(`${tag}: Copy code puts the plain code on the clipboard and says Copied`, clip === codeText, clip);
             const shot2 = path.join(SHOT_DIR, `${state.name}-390x844-copied.png`);
             await page.screenshot({ path: shot2, fullPage: true });
             console.log(`shot  ${shot2}`);
             if (state.name === "iphone") {
-              check(`${tag}: shop and round line`, /The Bean Counter · Round 2 of 3, 11 Jan to 17 Jan/.test(text));
-              check(`${tag}: prize and player count`, /Win a free coffee/.test(text) && /12 players joined/.test(text));
+              check(`${tag}: shop and round line`, /The Bean Counter/.test(text) && /Round 2 of 3 · Mon 11 to Sun 17 Jan/i.test(text));
+              check(`${tag}: prize and player count`, /this round's prize/i.test(text) && /Win a free coffee/.test(text) && /12 players in this round/.test(text));
+            } else {
+              check(`${tag}: competition wording, no shop round or prize ticket`, /12 players in this competition/.test(text) && !/prize/i.test(text) && !/round/i.test(text));
             }
           }
           if (state.name === "android") {
             check(`${tag}: Google Play badge with official alt text`, (await page.getByRole("link", { name: "Get it on Google Play" }).count()) === 1);
             check(`${tag}: no App Store control and no code panel`, !/App Store/.test(text) && (await page.getByTestId("invite-code").count()) === 0);
-            check(`${tag}: Open it link present`, (await page.getByRole("link", { name: "Open it" }).count()) === 1);
+            check(`${tag}: Open it link present`, (await page.getByRole("link", { name: "Already have ileadit? Open it" }).count()) === 1);
             const img = await page.getByAltText("Get it on Google Play").evaluate((i) => i.complete && i.naturalWidth > 0);
             check(`${tag}: Play badge image loaded`, img);
           }
@@ -155,12 +160,12 @@ async function openState(browser, state, viewportName) {
             const qr = page.getByAltText(/^QR code for https:\/\/ileadit\.co\.uk\/invite\/BEAN26$/);
             await qr.waitFor();
             check(`${tag}: QR encodes the shop link`, (await qr.count()) === 1);
-            check(`${tag}: Play badge shown, no Open it, no code panel`, (await page.getByRole("link", { name: "Get it on Google Play" }).count()) === 1 && (await page.getByRole("link", { name: "Open it" }).count()) === 0 && (await page.getByTestId("invite-code").count()) === 0);
-            check(`${tag}: App Store shown as coming soon`, /Coming soon to the App Store/.test(text));
+            check(`${tag}: Play badge and Open it shown, no code panel`, (await page.getByRole("link", { name: "Get it on Google Play" }).count()) === 1 && (await page.getByRole("link", { name: "Already have ileadit? Open it" }).count()) === 1 && (await page.getByTestId("invite-code").count()) === 0);
+            check(`${tag}: App Store shown as coming soon`, /Coming soon to the\s+App Store/i.test(text));
           }
           if (state.name === "finished") {
-            check(`${tag}: finished state`, /The Bean Counter's ileadit rounds have finished\. Thanks for playing!/.test(text));
-            check(`${tag}: Get the game anyway -> /download`, (await page.getByRole("link", { name: "Get the game anyway" }).getAttribute("href")) === "/download");
+            check(`${tag}: finished state`, /This shop's rounds have finished/.test(text) && /All 3 rounds at The Bean Counter are done\./.test(text));
+            check(`${tag}: Look for other competitions -> /`, (await page.getByRole("link", { name: "Look for other competitions" }).getAttribute("href")) === "/");
             check(`${tag}: no code panel`, (await page.getByTestId("invite-code").count()) === 0);
           }
         }
