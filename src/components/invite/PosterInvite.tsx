@@ -47,9 +47,10 @@ export function ShopRoundLine({ shop }: { shop: ShopRoundInfo }) {
   );
 }
 
-/** The quiet iPhone-only panel: the code, large, with Copy code and an accessible "Copied". */
-export function CopyCodePanel({ code, display }: { code: string; display: string }) {
+/** The quiet iPhone-only panel: the code, large, with Copy code beside it. */
+export function CopyCodePanel({ code }: { code: string }) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const plainCode = normalizeInviteCodeInput(code);
 
   useEffect(() => {
     if (copyState === "idle") return;
@@ -59,7 +60,7 @@ export function CopyCodePanel({ code, display }: { code: string; display: string
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(normalizeInviteCodeInput(code));
+      await navigator.clipboard.writeText(plainCode);
       setCopyState("copied");
     } catch {
       setCopyState("failed");
@@ -68,40 +69,46 @@ export function CopyCodePanel({ code, display }: { code: string; display: string
 
   return (
     <section
-      aria-labelledby="poster-code-heading"
-      className="w-full rounded-2xl border border-border bg-muted/40 p-4"
+      aria-label="Your invite code"
+      className="rounded-2xl border-2 border-dashed border-white/40 bg-white/5 p-4"
     >
-      <h2 id="poster-code-heading" className="text-xs font-bold uppercase tracking-wide text-coral-text">
-        Your invite code
-      </h2>
-      <p
-        data-testid="invite-code"
-        className="mt-1 font-mono text-3xl font-extrabold tracking-[0.15em] text-foreground"
-      >
-        {display}
-      </p>
-      <button
-        type="button"
-        onClick={() => void handleCopy()}
-        className="mt-2 inline-flex h-11 items-center gap-2 rounded-full border border-brand-navy/30 px-5 text-sm font-bold text-brand-navy transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
-      >
-        {copyState === "copied" ? (
-          <Check className="size-4" aria-hidden="true" />
-        ) : (
-          <Copy className="size-4" aria-hidden="true" />
-        )}
-        Copy code
-      </button>
-      <p role="status" className="mt-1 min-h-5 text-sm font-bold text-brand-navy">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-white/80">Your invite code</p>
+          <p
+            data-testid="invite-code"
+            className={`select-all font-extrabold leading-none text-brand-gold ${
+              // Eight characters need a smaller size to sit beside the button.
+              plainCode.length > 6 ? "text-[26px] tracking-[0.08em]" : "text-[34px] tracking-[0.18em]"
+            }`}
+          >
+            {plainCode}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className={`flex min-h-12 min-w-[116px] items-center justify-center gap-2 rounded-[14px] border-2 border-white/70 px-4 text-[15px] font-bold text-white transition-colors hover:bg-white/10 ${NAVY_FOCUS}`}
+        >
+          {copyState === "copied" ? (
+            <Check className="size-4" aria-hidden="true" />
+          ) : (
+            <Copy className="size-4" aria-hidden="true" />
+          )}
+          {copyState === "copied" ? "Copied" : "Copy code"}
+        </button>
+      </div>
+      {/* Read out for everyone; only a failure also needs visible words here. */}
+      <p role="status" className={copyState === "failed" ? "mt-2 text-sm font-bold text-white" : "sr-only"}>
         {copyState === "copied"
           ? "Copied"
           : copyState === "failed"
             ? "Couldn't copy. Select the code instead."
             : ""}
       </p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        After you sign up, tap <strong>Join with a code</strong> and paste it, or just scan the poster
-        again.
+      <p className="mt-3 text-pretty text-sm leading-relaxed text-white/90">
+        After you sign up, tap <strong className="font-bold text-white">Join with a code</strong> and
+        paste it, or just scan the poster again.
       </p>
     </section>
   );
@@ -211,7 +218,6 @@ export function PosterSignedOut({
   // The poster's own link is the shop code; the QR must encode that same URL.
   const publicCode = shop ? shop.code : code;
   const shareUrl = buildInviteUrl(publicCode);
-  const displayCode = normalizeInviteCodeInput(publicCode);
 
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col gap-5 px-5 pb-8 pt-6 text-white">
@@ -229,11 +235,7 @@ export function PosterSignedOut({
 
       <StepsStrip shop={Boolean(shop)} />
 
-      {platform === "ios" ? (
-        <div className="mt-4">
-          <CopyCodePanel code={displayCode} display={displayCode} />
-        </div>
-      ) : null}
+      {platform === "ios" ? <CopyCodePanel code={publicCode} /> : null}
 
       <ScanNote shop={Boolean(shop)} className="text-center text-sm" />
     </div>
