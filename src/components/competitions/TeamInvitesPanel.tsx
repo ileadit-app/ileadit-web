@@ -308,14 +308,16 @@ function TeamList({
             className="rounded-2xl border border-border bg-card p-4 sm:p-5"
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span
-                className="size-4 shrink-0 rounded-full"
-                style={{ backgroundColor: team.colour }}
-                aria-hidden="true"
-              />
-              <h3 className="min-w-0 text-base font-bold text-foreground [overflow-wrap:anywhere]">
-                {team.name}
-              </h3>
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="size-4 shrink-0 rounded-full"
+                  style={{ backgroundColor: team.colour }}
+                  aria-hidden="true"
+                />
+                <h3 className="min-w-0 text-base font-bold text-foreground [overflow-wrap:anywhere]">
+                  {team.name}
+                </h3>
+              </div>
               <span className="text-sm text-muted-foreground">
                 {joined === undefined ? "Joined count not available" : `${joined} joined`}
               </span>

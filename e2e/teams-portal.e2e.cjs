@@ -195,7 +195,11 @@ async function layout(page, tag, csp) {
   check(`${tag}: no sideways scroll`, width <= page.viewportSize().width, `${width}px`);
   check(`${tag}: no CSP violations`, csp.length === 0, csp[0] || "");
 }
-const shoot = (target, name) => target.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) });
+/** The sticky header would sit over a tall shot, so it scrolls away for these. */
+async function shoot(page, target, name) {
+  await page.addStyleTag({ content: "header { position: static !important; }" });
+  await target.screenshot({ path: path.join(SHOT_DIR, `${name}.png`), ...(target === page ? { fullPage: true } : {}) });
+}
 const called = (calls, name) => calls.filter((c) => c.name === name).map((c) => c.data);
 
 async function fillBasics(page) {
@@ -221,10 +225,8 @@ async function createWithTeams(browser, width) {
   const third = page.getByRole("listitem").filter({ has: page.getByLabel(/^Team 3 name/) });
   await third.locator("label", { has: page.getByRole("radio", { name: "Navy" }) }).click();
   await layout(page, tag, csp);
-  const section = page.locator("fieldset", { has: page.getByText(/^Teams \(3 of 20\)$/) }).last();
-  await section.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: path.join(SHOT_DIR, `create-step-page-${width}.png`), fullPage: true });
-  await shoot(page.locator("fieldset").filter({ hasText: "Teams (3 of 20)" }).first(), `create-step-${width}`);
+  await shoot(page, page, `create-step-page-${width}`);
+  await shoot(page, page.locator("fieldset").filter({ hasText: "Teams (3 of 20)" }).first(), `create-step-${width}`);
   await page.getByRole("button", { name: "Create competition" }).click();
   await page.waitForURL(`**/competitions/${CID}`);
   const sent = called(calls, "createCompetition")[0];
@@ -258,8 +260,8 @@ async function teamLinks(browser, width) {
   check(`${tag}: draws the QR code`, (await qr.evaluate((i) => i.naturalWidth)) > 0);
   await page.waitForTimeout(2200); // "Copied!" goes back to "Copy link".
   await layout(page, tag, csp);
-  await shoot(page.locator('section[aria-labelledby="teams-panel-heading"]'), `team-panel-${width}`);
-  await page.screenshot({ path: path.join(SHOT_DIR, `team-panel-page-${width}.png`), fullPage: true });
+  await shoot(page, page.locator('section[aria-labelledby="teams-panel-heading"]'), `team-panel-${width}`);
+  await shoot(page, page, `team-panel-page-${width}`);
   await context.close();
 }
 
@@ -286,7 +288,7 @@ async function locked(browser, width) {
     (await page.getByRole("button", { name: /invite link|Copy link|QR code/ }).count()) === 0 &&
       called(calls, "listInvites").length === 0);
   await layout(page, tag, csp);
-  await shoot(page.locator('section[aria-labelledby="teams-panel-heading"]'), `team-panel-locked-${width}`);
+  await shoot(page, page.locator('section[aria-labelledby="teams-panel-heading"]'), `team-panel-locked-${width}`);
   await context.close();
 }
 
