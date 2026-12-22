@@ -9,6 +9,7 @@ import {
   parseTeamSizes,
   parseTeams,
   teamCountError,
+  teamInviteLabel,
   toTeamInputs,
   validateTeamDrafts,
 } from "./teams";
@@ -31,6 +32,14 @@ describe("the teams flag", () => {
 describe("validateTeamDrafts", () => {
   it("accepts names of 1 and 30 characters, measured after trimming", () => {
     expect(validateTeamDrafts([draft(1, "A"), draft(2, `  ${"b".repeat(30)}  `)])).toEqual({});
+  });
+  it("counts an emoji as one character, like the engine: 30 pass and 31 fail", () => {
+    expect(validateTeamDrafts([draft(1, "🎉".repeat(30))])).toEqual({});
+    expect(validateTeamDrafts([draft(1, "🎉".repeat(31))])[1]).toMatch(/30 characters or fewer/i);
+  });
+  it("cuts an invite label to the engine's 40 without splitting an emoji", () => {
+    expect(teamInviteLabel("b".repeat(30))).toBe("b".repeat(30));
+    expect(teamInviteLabel(`a${"🎉".repeat(29)}`)).toBe(`a${"🎉".repeat(19)}`);
   });
   it("refuses a blank name, 31 characters and control characters", () => {
     const errors = validateTeamDrafts([draft(1, "  "), draft(2, "b".repeat(31)), draft(3, "a\u0007b")]);

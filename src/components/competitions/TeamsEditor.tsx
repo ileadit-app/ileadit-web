@@ -12,6 +12,7 @@ import {
   TEAM_NAME_MAX_LENGTH,
   TEAM_SWATCHES,
   nextTeamColour,
+  teamNameLength,
   type TeamDraft,
 } from "@/lib/teams";
 
@@ -184,7 +185,7 @@ function TeamRow({
             value={draft.name}
             onChange={(name) => onChange({ name })}
             error={error}
-            helperText={`${draft.name.trim().length}/${TEAM_NAME_MAX_LENGTH}`}
+            helperText={`${teamNameLength(draft.name)}/${TEAM_NAME_MAX_LENGTH}`}
             disabled={disabled}
             required
             inputRef={inputRef}

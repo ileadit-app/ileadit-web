@@ -106,6 +106,17 @@ describe("CreateCompetitionForm: teams", () => {
     expect(nameField(2)).not.toHaveAttribute("aria-invalid");
   });
 
+  it("counts emoji as single characters in the counter and the limit", () => {
+    openTeams();
+    typeName(1, "🎉".repeat(30));
+    typeName(2, "🎉".repeat(31));
+    submit();
+    expect(nameField(1).closest("li")).toHaveTextContent("30/30");
+    expect(nameField(1)).not.toHaveAttribute("aria-invalid");
+    expect(nameField(2)).toHaveAccessibleDescription(/30 characters or fewer/i);
+    expect(createCallable).not.toHaveBeenCalled();
+  });
+
   it("stops at 20 teams, and never goes below 2", () => {
     openTeams();
     for (let i = 0; i < 18; i += 1) fireEvent.click(addButton());

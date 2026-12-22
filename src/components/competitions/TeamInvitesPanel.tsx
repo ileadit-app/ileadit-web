@@ -12,7 +12,7 @@ import {
   previewInvite,
   type InviteSummary,
 } from "@/lib/invites";
-import { areTeamsLocked, findTeamImbalance, type CompetitionTeam } from "@/lib/teams";
+import { areTeamsLocked, findTeamImbalance, teamInviteLabel, type CompetitionTeam } from "@/lib/teams";
 import { CopyLinkButton, InvitePanelView, InviteRowQr, useInviteList } from "./InvitePanel";
 
 /**
@@ -207,7 +207,7 @@ function CreateTeamLink({
     const outcome = await createInvite({
       competitionId: competition.id,
       teamId: team.id,
-      label: team.name,
+      label: teamInviteLabel(team.name),
     });
     if (outcome.status === "success") {
       await onCreated(outcome.result.code);
