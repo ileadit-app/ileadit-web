@@ -47,20 +47,26 @@ export interface JoinCompetitionResult {
   joined: boolean;
   alreadyMember: boolean;
   playerCount: number;
+  /** Team competitions only: the team the player is in. */
+  teamId?: string;
 }
 
 export type JoinCompetitionOutcome =
   | { status: "success"; result: JoinCompetitionResult }
   | { status: "failure"; failure: CompetitionMembershipFailure };
 
-export async function joinCompetition(competitionId: string): Promise<JoinCompetitionOutcome> {
-  const callable = httpsCallable<{ competitionId: string }, JoinCompetitionResult>(
-    getFunctionsClient(),
-    "joinCompetition",
-  );
+export async function joinCompetition(
+  competitionId: string,
+  /** Team competitions only. Left out of the payload when absent: the engine refuses null. */
+  teamId?: string,
+): Promise<JoinCompetitionOutcome> {
+  const callable = httpsCallable<
+    { competitionId: string; teamId?: string },
+    JoinCompetitionResult
+  >(getFunctionsClient(), "joinCompetition");
 
   try {
-    const result = await callable({ competitionId });
+    const result = await callable({ competitionId, ...(teamId ? { teamId } : {}) });
     return { status: "success", result: result.data };
   } catch (error) {
     return { status: "failure", failure: toCompetitionMembershipFailure(error) };

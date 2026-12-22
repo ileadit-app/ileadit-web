@@ -1,4 +1,5 @@
 import type { FunctionsError } from "firebase/functions";
+import { isTeamsEnabled } from "./teams";
 
 /**
  * Shared failure surface for `joinCompetition` and `leaveCompetition`
@@ -52,7 +53,25 @@ import type { FunctionsError } from "firebase/functions";
 export const INVITE_ONLY_MESSAGE =
   "This competition is invite only. Ask the organiser for an invite code.";
 
+/** The four team refusals (engine `services/teamErrors.ts`). `team-full` arrives
+ * as `resource-exhausted`, the others as `failed-precondition`. */
+const TEAM_JOIN_REASONS = [
+  "team-required",
+  "team-unknown",
+  "team-full",
+  "team-joins-closed",
+] as const;
+export type TeamJoinReason = (typeof TEAM_JOIN_REASONS)[number];
+
+/** The team refusal in an error, or null. Always null with the teams flag off. */
+export function readTeamJoinReason(error: unknown): TeamJoinReason | null {
+  if (!isTeamsEnabled() || !isFunctionsError(error)) return null;
+  const reason = (error.details as { reason?: unknown } | null | undefined)?.reason;
+  return TEAM_JOIN_REASONS.find((r) => r === reason) ?? null;
+}
+
 export type CompetitionMembershipFailureReason =
+  | TeamJoinReason
   | "not-found"
   | "not-joinable"
   | "missing-game-state"
@@ -89,6 +108,11 @@ export function toCompetitionMembershipFailure(error: unknown): CompetitionMembe
       message: error instanceof Error ? error.message : "Something went wrong.",
       cause: error,
     };
+  }
+
+  const teamReason = readTeamJoinReason(error);
+  if (teamReason) {
+    return { reason: teamReason, code: error.code, message: error.message, cause: error };
   }
 
   if (error.code === "functions/not-found") {
@@ -161,6 +185,14 @@ export function competitionMembershipFailureMessage(
       return "You're already in a competition on those dates.";
     case "invite-only":
       return INVITE_ONLY_MESSAGE;
+    case "team-required":
+      return "Choose a team to join this competition. Reload the page if you can't see the teams.";
+    case "team-unknown":
+      return "We couldn't find that team in this competition. Reload the page and try again.";
+    case "team-full":
+      return "That team is full. Choose another team.";
+    case "team-joins-closed":
+      return "Teams are locked, so nobody else can join. Joining closed at the end of day 1.";
     case "missing-game-state":
       return "Your account isn't fully set up yet. Sign out and back in, then try again.";
     case "config-not-seeded":
