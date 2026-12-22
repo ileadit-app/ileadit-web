@@ -132,7 +132,8 @@ describe("an invite that names no team", () => {
   it("says so when every team is full", async () => {
     preview = { teams: [FULL] };
     renderCode();
-    expect(await screen.findByText(/^Every team is full/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Every team is full/)).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
@@ -149,7 +150,7 @@ describe("an invite that names no team", () => {
     refuse = { code: "failed-precondition", reason: "team-joins-closed" };
     renderCode();
     await pick(/Sales/);
-    expect(await screen.findByText(/^Teams are locked, so nobody else can join\./)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Teams are locked, so nobody else can join\./);
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("button", { name: /join/i })).toBeNull();
   });
@@ -188,8 +189,16 @@ describe("an invite for one team", () => {
   it("offers no join when that team is full", async () => {
     preview = { teams: [SALES, FULL], teamId: "t3" };
     renderCode();
-    expect(await screen.findByText(/^This team is full\. Ask whoever sent the link/)).toBeInTheDocument();
+    expect(await screen.findByText(/^This team is full\. Ask whoever sent the link/)).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
+  });
+
+  it("announces it as an alert when the join itself was refused", async () => {
+    refuse = { code: "resource-exhausted", reason: "team-full" };
+    renderCode();
+    fireEvent.click(await screen.findByRole("button", { name: "Join Sales" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^This team is full\./);
   });
 
   it("shows the team to a signed-out visitor, without a join button", async () => {

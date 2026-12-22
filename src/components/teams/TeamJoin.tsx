@@ -45,9 +45,10 @@ function ErrorLine({ children }: { children: string | null }) {
   ) : null;
 }
 
-function Notice({ children }: { children: string }) {
+/** `refusal`: the engine just said no. Otherwise it is simply how the page is. */
+function Notice({ children, refusal = false }: { children: string; refusal?: boolean }) {
   return (
-    <p role="alert" className="w-full rounded-2xl bg-muted p-4 text-center text-sm text-foreground">
+    <p role={refusal ? "alert" : "status"} className="w-full rounded-2xl bg-muted p-4 text-center text-sm text-foreground">
       {children}
     </p>
   );
@@ -77,7 +78,7 @@ export function TeamJoin({ teams, onJoin }: { teams: InviteTeams; onJoin: JoinTe
     return refusal;
   };
 
-  if (closedMessage) return <Notice>{closedMessage}</Notice>;
+  if (closedMessage) return <Notice refusal>{closedMessage}</Notice>;
   return teams.kind === "assigned" ? (
     <AssignedTeam team={teams.team} onJoin={join} />
   ) : (
@@ -107,7 +108,7 @@ function AssignedTeam({ team, onJoin }: { team: JoinableTeam | null; onJoin: Joi
       {team ? <TeamPanel team={{ ...team, full }} /> : null}
       {full ? (
         <div className="mt-4">
-          <Notice>{TEAM_LINK_FULL_MESSAGE}</Notice>
+          <Notice refusal={refusal !== null}>{TEAM_LINK_FULL_MESSAGE}</Notice>
         </div>
       ) : (
         <>
@@ -167,7 +168,9 @@ function TeamPicker({ teams, onJoin }: { teams: readonly JoinableTeam[]; onJoin:
     }
   }
 
-  if (options.every((t) => t.full)) return <Notice>{ALL_TEAMS_FULL_MESSAGE}</Notice>;
+  if (options.every((t) => t.full)) {
+    return <Notice refusal={foundFull.length > 0}>{ALL_TEAMS_FULL_MESSAGE}</Notice>;
+  }
 
   if (onConfirmStep) {
     return (
