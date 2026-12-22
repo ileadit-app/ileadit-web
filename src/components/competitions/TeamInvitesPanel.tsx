@@ -31,8 +31,18 @@ type TeamCompetition = Pick<
 export function TeamInvitesPanel({ competition }: { competition: TeamCompetition }) {
   // The page can stay open past the lock, so Create checks again and flips this.
   const [lockSeen, setLockSeen] = useState(false);
-  if (lockSeen || areTeamsLocked(competition)) return <LockedTeams competition={competition} />;
-  return <OpenTeams competition={competition} onLocked={() => setLockSeen(true)} />;
+  const list = useInviteList(competition.id);
+  const locked = lockSeen || areTeamsLocked(competition);
+  return (
+    <div className="space-y-4">
+      {locked ? (
+        <LockedTeams competition={competition} />
+      ) : (
+        <OpenTeams competition={competition} list={list} onLocked={() => setLockSeen(true)} />
+      )}
+      <InvitePanelView competitionId={competition.id} {...list} closed={locked} />
+    </div>
+  );
 }
 
 function LockedTeams({ competition }: { competition: TeamCompetition }) {
@@ -53,8 +63,15 @@ function LockedTeams({ competition }: { competition: TeamCompetition }) {
   );
 }
 
-function OpenTeams({ competition, onLocked }: { competition: TeamCompetition; onLocked: () => void }) {
-  const { state, refresh } = useInviteList(competition.id);
+function OpenTeams({
+  competition,
+  list: { state, refresh },
+  onLocked,
+}: {
+  competition: TeamCompetition;
+  list: ReturnType<typeof useInviteList>;
+  onLocked: () => void;
+}) {
   const active =
     state.status === "success" ? state.invites.filter((invite) => invite.status === "active") : [];
   const lookup = useInviteTeams(active);
@@ -66,67 +83,64 @@ function OpenTeams({ competition, onLocked }: { competition: TeamCompetition; on
   };
 
   return (
-    <div className="space-y-4">
-      <TeamsSection>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-          Send each team its own link. Anyone who uses it joins that team. Teams lock at the end of day 1.
-        </p>
-        {imbalance ? (
-          <Notice
-            icon={<Info className="size-5 shrink-0" aria-hidden="true" />}
-            title="Teams differ in size by more than 2"
+    <TeamsSection>
+      <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+        Send each team its own link. Anyone who uses it joins that team. Teams lock at the end of day 1.
+      </p>
+      {imbalance ? (
+        <Notice
+          icon={<Info className="size-5 shrink-0" aria-hidden="true" />}
+          title="Teams differ in size by more than 2"
+        >
+          {imbalance.biggest.name} has {imbalance.biggest.size} and {imbalance.smallest.name} has{" "}
+          {imbalance.smallest.size}. Even teams make a fairer game.
+        </Notice>
+      ) : null}
+      {state.status === "error" || lookup.failed ? (
+        <div className="mt-4">
+          <ErrorBanner message="We couldn't load all the team links." />
+          <button
+            type="button"
+            onClick={retry}
+            className={`${SECONDARY_BUTTON_LIGHT_CLASSNAME} h-11 px-5 text-sm`}
           >
-            {imbalance.biggest.name} has {imbalance.biggest.size} and {imbalance.smallest.name} has{" "}
-            {imbalance.smallest.size}. Even teams make a fairer game.
-          </Notice>
-        ) : null}
-        {state.status === "error" || lookup.failed ? (
-          <div className="mt-4">
-            <ErrorBanner message="We couldn't load all the team links." />
-            <button
-              type="button"
-              onClick={retry}
-              className={`${SECONDARY_BUTTON_LIGHT_CLASSNAME} h-11 px-5 text-sm`}
-            >
-              Try again
-            </button>
-          </div>
-        ) : null}
-        <TeamList competition={competition}>
-          {(team) => {
-            const invite = active.find((i) => lookup.teamOf(i) === team.id);
-            if (invite) return <TeamLink team={team} code={invite.code} />;
-            // Never offer Create while an unidentified link might be this team's.
-            if (state.status === "error" || lookup.failed) {
-              return (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  This team&apos;s link isn&apos;t available right now.
-                </p>
-              );
-            }
-            if (state.status === "loading" || active.some((i) => lookup.teamOf(i) === undefined)) {
-              return (
-                <div role="status" className="mt-3 h-11 max-w-xs animate-pulse rounded-full bg-muted">
-                  <span className="sr-only">Checking for a link…</span>
-                </div>
-              );
-            }
+            Try again
+          </button>
+        </div>
+      ) : null}
+      <TeamList competition={competition}>
+        {(team) => {
+          const invite = active.find((i) => lookup.teamOf(i) === team.id);
+          if (invite) return <TeamLink team={team} code={invite.code} />;
+          // Never offer Create while an unidentified link might be this team's.
+          if (state.status === "error" || lookup.failed) {
             return (
-              <CreateTeamLink
-                competition={competition}
-                team={team}
-                onLocked={onLocked}
-                onCreated={(code) => {
-                  lookup.remember(code, team.id);
-                  return refresh();
-                }}
-              />
+              <p className="mt-3 text-sm text-muted-foreground">
+                This team&apos;s link isn&apos;t available right now.
+              </p>
             );
-          }}
-        </TeamList>
-      </TeamsSection>
-      <InvitePanelView competitionId={competition.id} state={state} refresh={refresh} />
-    </div>
+          }
+          if (state.status === "loading" || active.some((i) => lookup.teamOf(i) === undefined)) {
+            return (
+              <div role="status" className="mt-3 h-11 max-w-xs animate-pulse rounded-full bg-muted">
+                <span className="sr-only">Checking for a link…</span>
+              </div>
+            );
+          }
+          return (
+            <CreateTeamLink
+              competition={competition}
+              team={team}
+              onLocked={onLocked}
+              onCreated={(code) => {
+                lookup.remember(code, team.id);
+                return refresh();
+              }}
+            />
+          );
+        }}
+      </TeamList>
+    </TeamsSection>
   );
 }
 

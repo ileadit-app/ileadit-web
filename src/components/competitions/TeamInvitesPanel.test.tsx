@@ -176,7 +176,11 @@ describe("TeamInvitesPanel", () => {
     expect(screen.getByText(/Sales has 6 and Ops has 3/)).toBeInTheDocument();
   });
 
-  it("after day 1 shows the locked state with no links, hint or requests", () => {
+  it("after day 1 shows the locked state, then the links with their use counts and Revoke only", async () => {
+    engine.listInvites.mockReturnValue({
+      invites: [invite("AAAA2222", { teamId: "t1", label: "Sales", useCount: 9 })],
+    });
+    engine.revokeInvite.mockReturnValue({ revoked: true });
     render(
       <TeamInvitesPanel
         competition={{ ...competition, status: "active", startDate: "2020-01-04", teamSizes: { t1: 9, t2: 3 } }}
@@ -184,9 +188,16 @@ describe("TeamInvitesPanel", () => {
     );
     expect(screen.getByText("Teams are locked")).toBeInTheDocument();
     expect(screen.getAllByText("Invite link closed")).toHaveLength(2);
-    expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByText("Teams differ in size by more than 2")).toBeNull();
-    expect(engine.listInvites).not.toHaveBeenCalled();
+    expect(await screen.findByText("AAAA-2222")).toBeInTheDocument();
+    expect(screen.getByText("9 joins")).toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Revoke"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    engine.listInvites.mockReturnValue({ invites: [invite("AAAA2222", { teamId: "t1", status: "revoked" })] });
+    fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
+    expect(await screen.findByText("Revoked")).toBeInTheDocument();
+    expect(engine.revokeInvite).toHaveBeenCalledWith({ code: "AAAA2222" });
   });
 
   it("locks instead of creating when the page was left open past day 1", async () => {
