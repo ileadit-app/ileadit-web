@@ -14,6 +14,9 @@ import {
 import { isDayOneOfActiveCompetition } from "@/lib/competitionDates";
 import { joinCompetition } from "@/lib/joinCompetition";
 import { competitionMembershipFailureMessage } from "@/lib/competitionMembershipErrors";
+import { isTeamsEnabled } from "@/lib/teams";
+import { toJoinableTeams, type JoinableTeam } from "@/lib/teamJoin";
+import { TeamJoin, type JoinTeam } from "@/components/teams/TeamJoin";
 import { InviteCard } from "./InvitePageShell";
 
 /**
@@ -364,6 +367,7 @@ function JoinableInvite({
   const [pending, setPending] = useState(false);
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [joinedTeam, setJoinedTeam] = useState<JoinableTeam | null>(null);
 
   if (joined) {
     return (
@@ -375,6 +379,11 @@ function JoinableInvite({
         title="You're in!"
         body={`Welcome to ${competition.name ?? "the competition"} — good luck out there.`}
       >
+        {joinedTeam ? (
+          <p className="text-base font-bold text-foreground [overflow-wrap:anywhere]">
+            You&apos;re on {joinedTeam.name}.
+          </p>
+        ) : null}
         <Link href={`/competitions/${competitionId}`} className={CTA_CLASSES}>
           View competition
         </Link>
@@ -394,6 +403,24 @@ function JoinableInvite({
     }
   }
 
+  const teams =
+    isTeamsEnabled() && competition.teams
+      ? toJoinableTeams(competition.teams, competition.teamSizes, competition.teamRules)
+      : null;
+
+  const handleTeamJoin: JoinTeam = async (team) => {
+    const outcome = await joinCompetition(competitionId, team?.id);
+    if (outcome.status === "success") {
+      setJoinedTeam(teams?.find((t) => t.id === outcome.result.teamId) ?? team);
+      setJoined(true);
+      return null;
+    }
+    return {
+      reason: outcome.failure.reason,
+      message: competitionMembershipFailureMessage(outcome.failure, "join"),
+    };
+  };
+
   return (
     <InviteStatusCard
       status={competition.status}
@@ -402,14 +429,18 @@ function JoinableInvite({
       title="You've been invited to play"
       body={`Join ${competition.name ?? "this competition"} and compete on points — never on step counts.`}
     >
-      <button
-        type="button"
-        onClick={() => void handleJoin()}
-        disabled={pending}
-        className={CTA_CLASSES}
-      >
-        {pending ? "Joining…" : "Join competition"}
-      </button>
+      {teams ? (
+        <TeamJoin teams={{ kind: "pick", teams }} onJoin={handleTeamJoin} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => void handleJoin()}
+          disabled={pending}
+          className={CTA_CLASSES}
+        >
+          {pending ? "Joining…" : "Join competition"}
+        </button>
+      )}
       {error ? (
         <p className="text-sm text-coral-text" role="alert">
           {error}

@@ -12,6 +12,8 @@ import {
 } from "@/lib/invites";
 import { usePlatform, type Platform } from "@/lib/platform";
 import type { ShopRoundInfo } from "@/lib/shopLinks";
+import { readInviteTeams } from "@/lib/teamJoin";
+import { InviteTeamNote } from "@/components/teams/TeamJoin";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { AppStoreBadge, GooglePlayBadge } from "./StoreBadges";
 import { InviteQrCode } from "./InviteQrCode";
@@ -182,12 +184,23 @@ function StepsStrip({ shop }: { shop: boolean }) {
   );
 }
 
-function ScanNote({ shop, className }: { shop: boolean; className: string }) {
+function ScanNote({
+  shop,
+  teams,
+  className,
+}: {
+  shop: boolean;
+  /** Team competitions close to new players after day 1, so "any day" is wrong. */
+  teams: boolean;
+  className: string;
+}) {
   return (
     <p className={`text-pretty leading-relaxed text-white/90 ${className}`}>
-      {shop
-        ? "Scan the poster any day and you join this week's round. Days before you join score 0."
-        : "You can join on any day. Days before you join score 0."}
+      {teams
+        ? "Join before the end of day 1. After that, teams lock."
+        : shop
+          ? "Scan the poster any day and you join this week's round. Days before you join score 0."
+          : "You can join on any day. Days before you join score 0."}
     </p>
   );
 }
@@ -205,6 +218,7 @@ export function PosterSignedOut({
   const platform = usePlatform();
   // The poster's own link is the shop code; the QR must encode that same URL.
   const publicCode = shop ? shop.code : code;
+  const teams = readInviteTeams(preview);
 
   if (platform === "desktop") {
     return <DesktopInvite code={code} preview={preview} shop={shop} publicCode={publicCode} />;
@@ -218,6 +232,7 @@ export function PosterSignedOut({
       </header>
 
       <InviteShopCard preview={preview} shop={shop} />
+      {teams ? <InviteTeamNote teams={teams} /> : null}
 
       <div className="flex flex-col gap-3">
         <PlatformStoreArea platform={platform} inviteCode={publicCode} />
@@ -228,7 +243,7 @@ export function PosterSignedOut({
 
       {platform === "ios" ? <CopyCodePanel code={publicCode} shop={Boolean(shop)} /> : null}
 
-      <ScanNote shop={Boolean(shop)} className="text-center text-sm" />
+      <ScanNote shop={Boolean(shop)} teams={teams !== null} className="text-center text-sm" />
     </div>
   );
 }
@@ -247,6 +262,7 @@ function DesktopInvite({
   publicCode: string;
 }) {
   const shareUrl = buildInviteUrl(publicCode);
+  const teams = readInviteTeams(preview);
   return (
     <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-5 py-8 sm:px-10 xl:px-16">
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -262,10 +278,15 @@ function DesktopInvite({
           <div className="max-w-[440px]">
             <InviteShopCard preview={preview} shop={shop} />
           </div>
+          {teams ? (
+            <div className="max-w-[440px]">
+              <InviteTeamNote teams={teams} />
+            </div>
+          ) : null}
           <div className="max-w-[520px]">
             <StepsStrip shop={Boolean(shop)} />
           </div>
-          <ScanNote shop={Boolean(shop)} className="max-w-[460px] text-[15px]" />
+          <ScanNote shop={Boolean(shop)} teams={teams !== null} className="max-w-[460px] text-[15px]" />
         </div>
 
         <section
