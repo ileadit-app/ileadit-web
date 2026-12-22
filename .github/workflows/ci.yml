@@ -62,3 +62,8 @@ jobs:
       # add secrets here to paper over it.
       - name: Build
         run: npm run build
+
+      # Needs the build above: starts it with `next start` and fetches the two
+      # app-link association files the way iOS and Android do.
+      - name: App-link files over HTTP
+        run: npm run test:http

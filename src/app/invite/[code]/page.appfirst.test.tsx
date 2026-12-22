@@ -51,36 +51,49 @@ async function renderPage(code: string) {
   });
 }
 
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+
 beforeEach(() => {
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(IPHONE_UA);
   previewInviteMock.mockReset();
-  previewInviteMock.mockResolvedValue({
-    status: "success",
-    result: {
-      available: true,
-      competitionId: "comp1",
-      competitionName: "Step Champs",
-      description: null,
-      startDate: "2026-09-15",
-      endDate: "2026-09-22",
-      durationDays: 7,
-      status: "active",
-      dayNumber: 3,
-      playerCount: 12,
-    },
-  });
+  // The shop code itself is unknown to the engine here (silent static fallback);
+  // the round's real invite code resolves to a normal preview.
+  previewInviteMock.mockImplementation(async (code: string) =>
+    code === "AAAA2222"
+      ? {
+          status: "success",
+          result: {
+            available: true,
+            competitionId: "comp1",
+            competitionName: "Step Champs",
+            description: null,
+            startDate: "2026-09-15",
+            endDate: "2026-09-22",
+            durationDays: 7,
+            status: "active",
+            dayNumber: 3,
+            playerCount: 12,
+          },
+        }
+      : { status: "success", result: { available: false } },
+  );
   SHOP_LINKS.push(FIXTURE_SHOP);
 });
 afterEach(() => {
   SHOP_LINKS.length = 0;
+  vi.restoreAllMocks();
 });
 
-describe("/invite/[code] shop link — app button (JOIN-CODE-W)", () => {
-  it("MUT-SHOP-APP-1: the app button and the shown code use the round's invite code, not the slug", async () => {
+describe("/invite/[code] shop link — app link (JOIN-CODE-W, WEB-INVITE-FALLBACK-1)", () => {
+  it("MUT-SHOP-APP-1: the Open-it link uses the round's invite code, the code panel shows the shop code", async () => {
     await renderPage("bean26");
-    const button = await screen.findByRole("link", { name: "Open in the ileadit app" });
-    expect(button).toHaveAttribute("href", "ileadit://invite/AAAA2222");
-    expect(button.getAttribute("href")).not.toMatch(/bean/i);
-    expect(screen.getByTestId("invite-code")).toHaveTextContent("AAAA 2222");
+    const link = await screen.findByRole("link", { name: "Already have ileadit? Open it" });
+    expect(link).toHaveAttribute("href", "ileadit://invite/AAAA2222");
+    expect(link.getAttribute("href")).not.toMatch(/bean/i);
+    // The poster's own code is what an iPhone visitor carries into the app.
+    expect(screen.getByTestId("invite-code")).toHaveTextContent("BEAN26");
+    expect(previewInviteMock).toHaveBeenCalledWith("bean26");
     expect(previewInviteMock).toHaveBeenCalledWith("AAAA2222");
   });
 });

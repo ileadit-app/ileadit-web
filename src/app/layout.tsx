@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Fraunces } from "next/font/google";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import SiteChrome from "@/components/layout/SiteChrome";
 import EngineBootstrap from "@/components/EngineBootstrap";
 import { AuthProvider } from "@/context/AuthContext";
 import { SITE_NAME, SITE_URL } from "@/lib/seo";
@@ -104,11 +105,15 @@ export default function RootLayout({
             Skip to main content
           </a>
           <EngineBootstrap />
-          <Header />
+          <SiteChrome>
+            <Header />
+          </SiteChrome>
           <main id="main-content" className="flex-1">
             {children}
           </main>
-          <Footer />
+          <SiteChrome>
+            <Footer />
+          </SiteChrome>
         </AuthProvider>
       </body>
     </html>

@@ -37,6 +37,23 @@ export const SHOP_LINKS: ShopLink[] = [];
 export const SHOP_CODE_MIN_LENGTH = 4;
 export const SHOP_CODE_MAX_LENGTH = 7;
 
+/**
+ * What the invite page shows about a shop's round, whichever source it came
+ * from: the engine's `previewInvite` `shop` block (preferred) or the static
+ * `SHOP_LINKS` list (fallback). Days are `yyyy-MM-dd`, or both `null` when the
+ * source gave no real date range: the page then shows no dates at all.
+ */
+export interface ShopRoundInfo {
+  /** The poster's shop code, e.g. `BEAN26` (normalised). */
+  code: string;
+  shopName: string;
+  roundNumber: number;
+  roundCount: number;
+  startDay: string | null;
+  endDay: string | null;
+  status: string | null;
+}
+
 export type ShopRoundResolution =
   | { kind: "not-a-shop" }
   | {
@@ -51,7 +68,7 @@ export type ShopRoundResolution =
       startDate: string;
       endDate: string;
     }
-  | { kind: "finished"; shopName: string };
+  | { kind: "finished"; shopName: string; totalRounds: number };
 
 /**
  * Which round does this shop link open right now?
@@ -91,7 +108,9 @@ export function resolveShopRound(
 
   // `yyyy-MM-dd` strings compare correctly as plain strings.
   const index = rounds.findIndex((r) => today <= r.endDate);
-  if (index === -1) return { kind: "finished", shopName: shop.shopName };
+  if (index === -1) {
+    return { kind: "finished", shopName: shop.shopName, totalRounds: rounds.length };
+  }
 
   // `today <= endDate` on the first such round: either today is inside it
   // (start <= today) or it hasn't started yet (before/between) -> the same

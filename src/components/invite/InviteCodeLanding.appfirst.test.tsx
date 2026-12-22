@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { InviteCodeLanding } from "./InviteCodeLanding";
 
 /**
@@ -53,8 +53,6 @@ vi.mock("@/lib/invites", async () => {
 });
 
 const CODE = "K7M4PQX2";
-const PLAY = "https://play.google.com/store/apps/details?id=test.ileadit";
-const APPLE = "https://apps.apple.com/app/id000";
 
 const AVAILABLE_ACTIVE = {
   available: true as const,
@@ -69,10 +67,6 @@ const AVAILABLE_ACTIVE = {
   playerCount: 12,
 };
 
-function mockClipboard(writeText: ReturnType<typeof vi.fn>) {
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-}
-
 beforeEach(() => {
   urls.play = null;
   urls.app = null;
@@ -81,95 +75,6 @@ beforeEach(() => {
   previewInviteMock.mockReset();
   acceptInviteMock.mockReset();
   previewInviteMock.mockResolvedValue({ status: "success", result: AVAILABLE_ACTIVE });
-});
-
-describe("InviteCodeLanding: signed out, app first", () => {
-  beforeEach(() => {
-    useUserMock.mockReturnValue({ status: "signed-out", user: null });
-  });
-
-  it("shows the code big and grouped as ABCD EFGH", async () => {
-    render(<InviteCodeLanding code="k7m4-pqx2" />);
-    expect(await screen.findByTestId("invite-code")).toHaveTextContent(/^K7M4 PQX2$/);
-  });
-
-  it("Copy code copies the plain 8 characters, no space or hyphen", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    mockClipboard(writeText);
-    render(<InviteCodeLanding code="k7m4-pqx2" />);
-    fireEvent.click(await screen.findByRole("button", { name: /copy code/i }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("K7M4PQX2"));
-    expect(await screen.findByText("Copied")).toBeInTheDocument();
-  });
-
-  it("says so when the copy fails, instead of pretending", async () => {
-    mockClipboard(vi.fn().mockRejectedValue(new Error("denied")));
-    render(<InviteCodeLanding code={CODE} />);
-    fireEvent.click(await screen.findByRole("button", { name: /copy code/i }));
-    expect(await screen.findByText(/couldn't copy/i)).toBeInTheDocument();
-  });
-
-  it("MUT-APP-1: the primary button opens ileadit://invite/{CODE} with the plain code", async () => {
-    render(<InviteCodeLanding code="k7m4-pqx2" />);
-    const button = await screen.findByRole("link", { name: "Open in the ileadit app" });
-    expect(button).toHaveAttribute("href", "ileadit://invite/K7M4PQX2");
-  });
-
-  it("shows the three steps, in order, next to the button", async () => {
-    render(<InviteCodeLanding code={CODE} />);
-    await screen.findByText("Step Champs");
-    const list = document.querySelector("ol") as HTMLElement;
-    // Direct attribute check: jsdom does not model preflight's list-role demotion.
-    expect(list).toHaveAttribute("role", "list");
-    const items = within(list).getAllByRole("listitem");
-    expect(items).toHaveLength(3);
-    expect(items[0]).toHaveTextContent("Get ileadit free.");
-    expect(items[1]).toHaveTextContent("Open it and set up your account.");
-    expect(items[2]).toHaveTextContent(
-      "Come back here and tap Open in the ileadit app, or enter the code in Competitions.",
-    );
-  });
-
-  it("step 1 carries the real store links when they exist", async () => {
-    urls.play = PLAY;
-    urls.app = APPLE;
-    render(<InviteCodeLanding code={CODE} />);
-    await screen.findByText("Step Champs");
-    const step1 = document.querySelectorAll("ol > li")[0] as HTMLElement;
-    expect(within(step1).getByRole("link", { name: /google play/i })).toHaveAttribute("href", PLAY);
-    expect(within(step1).getByRole("link", { name: /app store/i })).toHaveAttribute("href", APPLE);
-    expect(screen.queryByText(/early access/i)).not.toBeInTheDocument();
-  });
-
-  it("with no store listing yet: no store button, the early-access sentence instead", async () => {
-    render(<InviteCodeLanding code={CODE} />);
-    await screen.findByText("Step Champs");
-    expect(screen.queryByRole("link", { name: /google play|app store/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/early access on android and iphone/i)).toBeInTheDocument();
-  });
-
-  it("sign-in is a secondary text link after the app button, keeping the redirect", async () => {
-    render(<InviteCodeLanding code={CODE} />);
-    const appButton = await screen.findByRole("link", { name: "Open in the ileadit app" });
-    const signIn = screen.getByRole("link", { name: "Sign in to join here." });
-    expect(signIn).toHaveAttribute("href", `/login?redirect=${encodeURIComponent(`/invite/${CODE}`)}`);
-    expect(screen.getByText(/already playing\?/i)).toBeInTheDocument();
-    expect(signIn.className).not.toContain("bg-brand-gold");
-    expect(appButton.className).toContain("bg-brand-gold");
-    expect(appButton.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("keeps the competition preview (name and dates)", async () => {
-    render(<InviteCodeLanding code={CODE} />);
-    expect(await screen.findByText("Step Champs")).toBeInTheDocument();
-    expect(screen.getByText(/15 Sep\w* – 22 Sep/)).toBeInTheDocument();
-  });
-
-  it("does not use the words private or secure", async () => {
-    render(<InviteCodeLanding code={CODE} />);
-    await screen.findByText("Step Champs");
-    expect(document.body.textContent).not.toMatch(/private|secure/i);
-  });
 });
 
 describe("InviteCodeLanding: signed in, app button is secondary", () => {

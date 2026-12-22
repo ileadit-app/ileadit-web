@@ -56,5 +56,9 @@ export function generateMetadata(): Metadata {
 }
 
 export default function InviteCodeLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return (
+    <div data-invite-page className="flex min-h-svh flex-col bg-brand-navy text-white">
+      {children}
+    </div>
+  );
 }

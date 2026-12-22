@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { InviteCodeLanding } from "./InviteCodeLanding";
 
 /**
@@ -102,15 +102,35 @@ describe("InviteCodeLanding — preview states", () => {
     expect(await screen.findByText("This invite isn't available")).toBeInTheDocument();
   });
 
-  it("MUT-INV-3: signed-out + available shows competition name, code, and a sign-in CTA", async () => {
+  it("with onRetry (a shop link), a failed lookup is an error with Try again, not 'unavailable'", async () => {
+    previewInviteMock.mockResolvedValueOnce({
+      status: "failure",
+      failure: { code: "functions/internal", reason: null, message: "boom", cause: null },
+    });
+    useUserMock.mockReturnValue({ status: "signed-out", user: null });
+    const onRetry = vi.fn();
+
+    render(<InviteCodeLanding code={CODE} onRetry={onRetry} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't load this invite");
+    expect(screen.queryByText("This invite isn't available")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("MUT-INV-3: signed-out + available shows competition name, the QR for the link, and the open-app link (no sign-in link)", async () => {
     previewInviteMock.mockResolvedValueOnce({ status: "success", result: AVAILABLE_ACTIVE });
     useUserMock.mockReturnValue({ status: "signed-out", user: null });
 
     render(<InviteCodeLanding code={CODE} />);
 
     expect(await screen.findByText("Step Champs")).toBeInTheDocument();
-    expect(screen.getByTestId("invite-code")).toHaveTextContent("K7M4 PQX2");
-    expect(screen.getByRole("link", { name: /sign in to join here/i })).toBeInTheDocument();
+    expect(await screen.findByAltText(/qr code for https:\/\/ileadit\.co\.uk\/invite\/K7M4PQX2/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Already have ileadit? Open it" })).toHaveAttribute(
+      "href",
+      "ileadit://invite/K7M4PQX2",
+    );
+    expect(screen.queryByRole("link", { name: /sign in/i })).not.toBeInTheDocument();
   });
 });
 
@@ -171,6 +191,31 @@ describe("InviteCodeLanding — signed-in, not a member yet", () => {
   });
 });
 
+describe("InviteCodeLanding: signed-in dates", () => {
+  beforeEach(() => {
+    useUserMock.mockReturnValue({ status: "signed-in", user: { uid: "u1" } });
+    useOwnMembershipMock.mockReturnValue({ status: "not-member" });
+  });
+
+  it("shows a real range", () => {
+    render(<InviteCodeLanding code={CODE} initialPreview={AVAILABLE_ACTIVE} />);
+    expect(screen.getByText("15 Sept – 22 Sept")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["an impossible day", { endDate: "2026-09-31" }],
+    ["a reversed range", { endDate: "2026-09-01" }],
+    ["a missing day", { startDate: null }],
+  ])("%s: no date line, the rest of the invite still shows", (_label, bad) => {
+    const { container } = render(
+      <InviteCodeLanding code={CODE} initialPreview={{ ...AVAILABLE_ACTIVE, ...bad }} />,
+    );
+    expect(screen.getByRole("heading", { name: "Step Champs" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join competition" })).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Sep|Oct|TBC|Invalid/);
+  });
+});
+
 describe("InviteCodeLanding — signed-in, already a member", () => {
   it("MUT-INV-7: shows 'already a player' copy and a View competition link, not a Join button", async () => {
     previewInviteMock.mockResolvedValueOnce({ status: "success", result: AVAILABLE_ACTIVE });
@@ -193,5 +238,76 @@ describe("InviteCodeLanding — signed-in, already a member", () => {
     await waitFor(() => expect(screen.getByText(/already a player/i)).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /join competition/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view competition/i })).toBeInTheDocument();
+  });
+});
+
+describe("InviteCodeLanding: moving from one invite to another", () => {
+  const OTHER_CODE = "BBBB3333";
+  const OTHER = { ...AVAILABLE_ACTIVE, competitionId: "comp2", competitionName: "Lunchtime League" };
+
+  beforeEach(() => {
+    useUserMock.mockReturnValue({ status: "signed-out", user: null });
+  });
+
+  it("fetched previews: shows loading, not the previous competition, then the new one", async () => {
+    let answerSecond: (value: unknown) => void = () => {};
+    previewInviteMock
+      .mockResolvedValueOnce({ status: "success", result: AVAILABLE_ACTIVE })
+      .mockReturnValueOnce(new Promise((resolve) => (answerSecond = resolve)));
+
+    const { rerender } = render(<InviteCodeLanding code={CODE} />);
+    expect(await screen.findByText("Step Champs")).toBeInTheDocument();
+
+    rerender(<InviteCodeLanding code={OTHER_CODE} />);
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading this invite");
+
+    answerSecond({ status: "success", result: OTHER });
+    expect(await screen.findByText("Lunchtime League")).toBeInTheDocument();
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+  });
+
+  it("a late answer for the previous code is ignored", async () => {
+    let answerFirst: (value: unknown) => void = () => {};
+    previewInviteMock
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce({ status: "success", result: OTHER });
+
+    const { rerender } = render(<InviteCodeLanding code={CODE} />);
+    rerender(<InviteCodeLanding code={OTHER_CODE} />);
+    expect(await screen.findByText("Lunchtime League")).toBeInTheDocument();
+
+    await act(async () => answerFirst({ status: "success", result: AVAILABLE_ACTIVE }));
+    expect(screen.getByText("Lunchtime League")).toBeInTheDocument();
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["another code", OTHER_CODE],
+    ["the same code, a newer answer", CODE],
+  ])("a new initialPreview replaces the old one at once (%s)", (_label, nextCode) => {
+    const { rerender } = render(<InviteCodeLanding code={CODE} initialPreview={AVAILABLE_ACTIVE} />);
+    expect(screen.getByText("Step Champs")).toBeInTheDocument();
+
+    rerender(<InviteCodeLanding code={nextCode} initialPreview={OTHER} />);
+    expect(screen.getByText("Lunchtime League")).toBeInTheDocument();
+    expect(screen.queryByText("Step Champs")).not.toBeInTheDocument();
+    expect(previewInviteMock).not.toHaveBeenCalled();
+  });
+
+  it("a finished join on one invite does not carry over to the next", async () => {
+    useUserMock.mockReturnValue({ status: "signed-in", user: { uid: "u1" } });
+    useOwnMembershipMock.mockReturnValue({ status: "not-member" });
+    acceptInviteMock.mockResolvedValueOnce({
+      status: "success",
+      result: { ok: true, competitionId: "comp1", dayNumber: 3 },
+    });
+    const { rerender } = render(<InviteCodeLanding code={CODE} initialPreview={AVAILABLE_ACTIVE} />);
+    fireEvent.click(screen.getByRole("button", { name: "Join competition" }));
+    expect(await screen.findByText(/Welcome to Step Champs/)).toBeInTheDocument();
+
+    rerender(<InviteCodeLanding code={OTHER_CODE} initialPreview={OTHER} />);
+    expect(screen.queryByText(/Welcome to/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join competition" })).toBeInTheDocument();
   });
 });

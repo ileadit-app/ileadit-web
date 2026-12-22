@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   competitionActiveTimeLabel,
   competitionScheduledTimeLabel,
+  formatShortDate,
+  formatShortRange,
+  formatWeekdayRange,
   isCompetitionStartingToday,
   isDayOneOfActiveCompetition,
+  parseDayRange,
+  parseLocalDate,
 } from "./competitionDates";
 
 /**
@@ -249,5 +254,70 @@ describe("competitionScheduledTimeLabel", () => {
 
     process.env.TZ = "Pacific/Kiritimati";
     expect(competitionScheduledTimeLabel("2026-09-22", instant)).toBe("Starts today");
+  });
+});
+
+describe("formatWeekdayRange", () => {
+  it("names the month once inside one month, and twice across two", () => {
+    expect(formatWeekdayRange("2027-01-11", "2027-01-17")).toBe("Mon 11 to Sun 17 Jan");
+    expect(formatWeekdayRange("2026-12-28", "2027-01-03")).toBe("Mon 28 Dec to Sun 3 Jan");
+  });
+
+  it("is null for a day it cannot read, rather than showing a broken date", () => {
+    expect(formatWeekdayRange("soon", "2027-01-17")).toBeNull();
+    expect(formatWeekdayRange("2027-01-11", null)).toBeNull();
+  });
+});
+
+const NOT_A_DAY: [string, unknown][] = [
+  ["an impossible day", "2027-02-31"],
+  ["29 February outside a leap year", "2027-02-29"],
+  ["month 13", "2027-13-01"],
+  ["month 0", "2027-00-10"],
+  ["day 0", "2027-01-00"],
+  ["day 32", "2027-01-32"],
+  ["a year before 100 (Date would read it as 19xx)", "0099-01-01"],
+  ["no leading zeros", "2027-1-5"],
+  ["a time on the end", "2027-01-11T00:00:00Z"],
+  ["a space on the end", "2027-01-11 "],
+  ["a newline on the end", "2027-01-11\n"],
+  ["day first", "11-01-2027"],
+  ["huge numbers", "999999-99-99"],
+  ["words", "soon"],
+  ["nothing", ""],
+  ["null", null],
+  ["a number", 20270111],
+  ["an object", { _seconds: 1 }],
+];
+
+describe("parseLocalDate only accepts a real YYYY-MM-DD day", () => {
+  it.each(NOT_A_DAY)("rejects %s", (_label, value) => {
+    expect(parseLocalDate(value)).toBeNull();
+    expect(formatShortDate(value as string)).toBeNull();
+    expect(formatWeekdayRange("2027-01-01", value as string)).toBeNull();
+    expect(formatShortRange(value as string, "2027-12-31")).toBeNull();
+  });
+
+  it("accepts real days, including 29 February in a leap year", () => {
+    expect(formatShortDate("2028-02-29")).toBe("29 Feb");
+    expect(formatShortDate("2027-12-31")).toBe("31 Dec");
+  });
+});
+
+describe("date ranges", () => {
+  it("a reversed range is not a range", () => {
+    expect(parseDayRange("2027-01-17", "2027-01-11")).toBeNull();
+    expect(formatWeekdayRange("2027-01-17", "2027-01-11")).toBeNull();
+    expect(formatShortRange("2027-01-17", "2027-01-11")).toBeNull();
+  });
+
+  it("one day is a range, and the joiner can be chosen", () => {
+    expect(formatWeekdayRange("2027-01-11", "2027-01-11")).toBe("Mon 11 to Mon 11 Jan");
+    expect(formatShortRange("2027-01-11", "2027-01-17")).toBe("11 Jan to 17 Jan");
+    expect(formatShortRange("2027-01-11", "2027-01-17", " – ")).toBe("11 Jan – 17 Jan");
+  });
+
+  it("an unreadable start date is never 'starting today'", () => {
+    expect(isCompetitionStartingToday("2026-02-31", null, new Date("2026-09-21T10:00:00Z"))).toBe(false);
   });
 });

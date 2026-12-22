@@ -1,7 +1,9 @@
 import { httpsCallable } from "firebase/functions";
 import type { FunctionsError } from "firebase/functions";
+import { parseDayRange } from "./competitionDates";
 import { getFunctionsClient } from "./functions";
 import type { CompetitionStatus } from "./competitionDetail";
+import type { ShopRoundInfo } from "./shopLinks";
 import {
   toCompetitionMembershipFailure,
   competitionMembershipFailureMessage,
@@ -61,14 +63,25 @@ export function normalizeInviteCodeInput(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
 }
 
-/** The one check `/invite/[code]` uses to route between the new 8-character
- * invite-code path and the legacy 20-character Firestore competition-ID
- * path (`InviteLanding.tsx`) — see that page's own comment for why length
- * alone is a reliable, sufficient discriminator (Firestore auto-IDs are
- * always 20 alphanumeric characters; stripping non-alphanumerics never
- * changes that length). */
+/** Does this URL segment hold an 8-character `invites/{CODE}` code? */
 export function isEightCharacterInviteCode(raw: string): boolean {
   return normalizeInviteCodeInput(raw).length === INVITE_CODE_LENGTH;
+}
+
+/**
+ * Is this URL segment really an old `/invite/<competitionId>` link? Decided on
+ * the RAW segment, because a competition ID is case-sensitive and exact:
+ *
+ * - a Firestore auto-ID: exactly 20 letters and digits;
+ * - a scheduled open competition: `open-yyyy-MM-dd` (engine
+ *   `functions/src/domain/openCompetitions.ts`).
+ *
+ * Neither can be a shop code (4-7) or an invite code (8) once normalised (20
+ * and 12 characters). Anything else is not a competition ID, so it must not
+ * reach the legacy "You've been invited" page.
+ */
+export function isLegacyCompetitionId(segment: string): boolean {
+  return /^(?:[A-Za-z0-9]{20}|open-\d{4}-\d{2}-\d{2})$/.test(segment);
 }
 
 /** `"K7M4PQX2"` -> `"K7M4-PQX2"`. Anything not exactly 8 normalised
@@ -100,6 +113,18 @@ export function formatInviteCodeSpaced(code: string): string {
  */
 export function buildAppInviteUrl(code: string): string {
   return `ileadit://invite/${normalizeInviteCodeInput(code)}`;
+}
+
+/**
+ * The Play listing link for someone holding an invite. Google Play hands the
+ * `referrer` value to the freshly installed app (Install Referrer API), so
+ * `invite=<CODE>` survives the install. `code` is the code in the page's own
+ * URL: a shop code (`BEAN26`) or an invite code (`K7M4PQX2`).
+ */
+export function playStoreInviteUrl(playUrl: string, code: string): string {
+  const url = new URL(playUrl);
+  url.searchParams.set("referrer", `invite=${normalizeInviteCodeInput(code)}`);
+  return url.toString();
 }
 
 /**
@@ -259,10 +284,65 @@ export interface InvitePreviewAvailable {
   /** Set only when `status === "active"` — "you're joining on day N". */
   dayNumber: number | null;
   playerCount: number | null;
+  /**
+   * Shop codes (engine `engine/shop-codes-1`): when `previewInvite` is called
+   * with a 4-7 character shop code and the engine knows it, the response also
+   * carries this block plus the current round's real 8-character
+   * `inviteCode`. Absent on every older engine and on ordinary invite codes.
+   * Read it through `readShopPreview`, never directly: the wire is untyped.
+   */
+  shop?: unknown;
+  inviteCode?: unknown;
+}
+
+/**
+ * The shop block of a `previewInvite` response, validated field by field, or
+ * `null` when there is no usable one (older engine, ordinary invite, or a
+ * malformed block). `null` means "use the static shop list instead".
+ *
+ * Bad DATES do not reject the shop: the round and its code are still right, so
+ * the days become `null` and the page simply leaves the dates out.
+ */
+export function readShopPreview(
+  result: InvitePreviewAvailable,
+): { shop: ShopRoundInfo; inviteCode: string } | null {
+  const raw = result.shop;
+  if (typeof raw !== "object" || raw === null) return null;
+  const b = raw as Record<string, unknown>;
+  const inviteCode = typeof result.inviteCode === "string" ? normalizeInviteCodeInput(result.inviteCode) : "";
+  if (
+    typeof b.code !== "string" ||
+    typeof b.shopName !== "string" ||
+    typeof b.roundNumber !== "number" ||
+    typeof b.roundCount !== "number" ||
+    !isEightCharacterInviteCode(inviteCode)
+  ) {
+    return null;
+  }
+  const { startDay, endDay } = b;
+  const datesAreReal =
+    typeof startDay === "string" &&
+    typeof endDay === "string" &&
+    parseDayRange(startDay, endDay) !== null;
+  return {
+    inviteCode,
+    shop: {
+      code: normalizeInviteCodeInput(b.code),
+      shopName: b.shopName,
+      roundNumber: b.roundNumber,
+      roundCount: b.roundCount,
+      startDay: datesAreReal ? startDay : null,
+      endDay: datesAreReal ? endDay : null,
+      status: typeof b.status === "string" ? b.status : null,
+    },
+  };
 }
 
 export interface InvitePreviewUnavailable {
   available: false;
+  /** Shop codes only: `"shop-finished"` or `"unavailable"`. Absent for an
+   * ordinary invite code and on engines from before shop codes. */
+  reason?: unknown;
 }
 
 export type InvitePreviewResult = InvitePreviewAvailable | InvitePreviewUnavailable;
@@ -282,10 +362,8 @@ export async function previewInvite(code: string): Promise<PreviewInviteOutcome>
   } catch (error) {
     // A genuinely invalid code is NOT expected to reach this branch (it
     // resolves as `{available:false}` above) — this catches real failures
-    // (network, malformed input rejected by zod, etc). The UI folds both
-    // into the same "unavailable" card per the ticket's uniform-state
-    // instruction, but keeps them distinct internally so only a real
-    // failure gets logged.
+    // (network, malformed input rejected by zod, rate limits, etc), which
+    // callers log and, on a shop link, show as an error with "Try again".
     return {
       status: "failure",
       failure: toInviteCallableFailure(error, "Couldn't load this invite."),

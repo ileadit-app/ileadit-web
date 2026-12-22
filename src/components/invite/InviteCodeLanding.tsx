@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useUser } from "@/context/AuthContext";
 import { LogoMark } from "@/components/brand/Logo";
 import { CompetitionStatusChip } from "@/components/status/CompetitionStatusChip";
 import { useOwnMembership } from "@/lib/competitionDetail";
-import { formatShortDate } from "@/lib/competitionDates";
+import { formatShortRange } from "@/lib/competitionDates";
 import {
   previewInvite,
   acceptInvite,
@@ -19,8 +19,17 @@ import {
   type InvitePreviewAvailable,
 } from "@/lib/invites";
 import { StoreButtons } from "@/components/StoreButtons";
+import { PosterSignedOut, ShopRoundLine } from "./PosterInvite";
+import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { InviteQrCode } from "./InviteQrCode";
+import { InviteCard } from "./InvitePageShell";
+import {
+  CTA_CLASSES,
+  GenericErrorInvite,
+  SECONDARY_CTA_CLASSES,
+  UnavailableInvite,
+} from "./InviteStates";
 
 /**
  * `/invite/[code]` — the NEW 8-character invite-code path (WEB-INV-1).
@@ -45,49 +54,94 @@ import { InviteQrCode } from "./InviteQrCode";
  * `competitionId` the preview resolves to — invite codes don't carry their
  * own separate membership concept, they just point at a normal competition.
  */
-export function InviteCodeLanding({ code }: { code: string }) {
-  const previewState = usePreviewInvite(code);
+interface InviteCodeLandingProps {
+  code: string;
+  /** Set when the visitor came in through a shop poster link (`/invite/BEAN26`). */
+  shop?: ShopRoundInfo;
+  /** A preview the caller already fetched (the shop-code lookup): skips the second call. */
+  initialPreview?: InvitePreviewAvailable;
+  /** Shop links only: a FAILED lookup offers "Try again" instead of the uniform card. */
+  onRetry?: () => void;
+}
+
+/**
+ * Keyed by the link: moving to another invite starts from "loading" with
+ * nothing (preview, join result, copied note) left over from the last one.
+ */
+export function InviteCodeLanding(props: InviteCodeLandingProps) {
+  const key = `${normalizeInviteCodeInput(props.code)}|${props.shop?.code ?? ""}`;
+  return <InviteCodeContent key={key} {...props} />;
+}
+
+function InviteCodeContent({ code, shop, initialPreview, onRetry }: InviteCodeLandingProps) {
+  const previewState = usePreviewInvite(code, initialPreview);
   const { status: authStatus } = useUser();
 
   if (previewState.status === "loading") {
-    return <InviteSkeleton />;
+    return (
+      <InviteCard>
+        <InviteSkeleton />
+      </InviteCard>
+    );
   }
 
-  if (previewState.status === "unavailable") {
-    return <UnavailableInvite />;
+  if (previewState.status !== "available") {
+    return (
+      <InviteCard>
+        {previewState.status === "failed" && onRetry ? (
+          <GenericErrorInvite onRetry={onRetry} />
+        ) : (
+          <UnavailableInvite />
+        )}
+      </InviteCard>
+    );
   }
 
   if (authStatus === "loading") {
-    return <InviteSkeleton />;
+    return (
+      <InviteCard>
+        <InviteSkeleton />
+      </InviteCard>
+    );
   }
 
   if (authStatus === "signed-out") {
-    return <SignedOutInviteCode code={code} preview={previewState.result} />;
+    return <PosterSignedOut code={code} preview={previewState.result} shop={shop} />;
   }
 
-  return <SignedInInviteCode code={code} preview={previewState.result} />;
+  return (
+    <InviteCard>
+      {shop ? (
+        <div className="mx-auto max-w-lg px-5 pt-8 text-center sm:px-6">
+          <ShopRoundLine shop={shop} />
+        </div>
+      ) : null}
+      <SignedInInviteCode code={code} preview={previewState.result} />
+    </InviteCard>
+  );
 }
 
 /* ------------------------------------------------------------------ *
  * previewInvite, wrapped as a small local hook — mirrors the discriminated-
  * union discipline every other data-fetching hook in this codebase uses
- * (`useCompetitionDetail`, `useCreatedCompetitions`, …). A `previewInvite`
- * FAILURE (a real thrown error — network, malformed input) is folded into
- * the same `"unavailable"` state a legitimate `{available:false}` RESULT
- * produces, per BUILD item 1's "ONE uniform state" instruction — but only
- * the real-failure branch logs to the console, since the other is an
- * expected, common outcome (an expired/revoked link), not a bug.
+ * (`useCompetitionDetail`, `useCreatedCompetitions`, …). A real FAILURE
+ * (network, malformed input) is kept apart from a legitimate
+ * `{available:false}` RESULT: only the failure is logged, and a caller that
+ * passes `onRetry` shows it as an error. Without `onRetry` both read as the
+ * ONE uniform "isn't available" card (BUILD item 1).
  * ------------------------------------------------------------------ */
 
 type PreviewState =
   | { status: "loading" }
   | { status: "unavailable" }
+  | { status: "failed" }
   | { status: "available"; result: InvitePreviewAvailable };
 
-function usePreviewInvite(code: string): PreviewState {
-  const [state, setState] = useState<PreviewState>({ status: "loading" });
+function usePreviewInvite(code: string, initial?: InvitePreviewAvailable): PreviewState {
+  const [fetched, setState] = useState<PreviewState>({ status: "loading" });
 
   useEffect(() => {
+    if (initial) return;
     let cancelled = false;
 
     previewInvite(code)
@@ -95,7 +149,7 @@ function usePreviewInvite(code: string): PreviewState {
         if (cancelled) return;
         if (outcome.status === "failure") {
           console.error("[InviteCodeLanding] previewInvite failed", outcome.failure);
-          setState({ status: "unavailable" });
+          setState({ status: "failed" });
           return;
         }
         if (!outcome.result.available) {
@@ -110,27 +164,25 @@ function usePreviewInvite(code: string): PreviewState {
         // case that contract is ever violated, rather than an assumption.
         if (cancelled) return;
         console.error("[InviteCodeLanding] previewInvite threw unexpectedly", error);
-        setState({ status: "unavailable" });
+        setState({ status: "failed" });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, initial]);
 
-  return state;
+  // Read straight from the prop, never copied into state, so it cannot go stale.
+  return initial ? { status: "available", result: initial } : fetched;
 }
 
 /* ------------------------------------------------------------------ *
  * Shared shell
  * ------------------------------------------------------------------ */
 
-const CTA_CLASSES =
-  "flex h-12 w-full max-w-xs items-center justify-center rounded-full border border-[rgba(25,47,95,0.15)] bg-brand-gold px-6 text-base font-bold text-brand-navy transition-colors hover:bg-brand-gold/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy disabled:cursor-not-allowed disabled:border-transparent disabled:bg-cta-disabled disabled:text-cta-disabled-foreground";
-
 function InviteSkeleton() {
   return (
-    <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6" role="status" aria-live="polite">
+    <div className="mx-auto max-w-lg px-5 py-12 text-center sm:px-6" role="status" aria-live="polite">
       <div className="mx-auto h-10 w-10 animate-pulse rounded-full bg-muted" />
       <div className="mx-auto mt-4 h-7 w-56 animate-pulse rounded-full bg-muted" />
       <div className="mx-auto mt-3 h-4 w-72 animate-pulse rounded-full bg-muted" />
@@ -138,51 +190,6 @@ function InviteSkeleton() {
     </div>
   );
 }
-
-/**
- * BUILD item 1's "ONE uniform 'This invite isn't available' state" —
- * deliberately says nothing more specific than this (no "revoked" vs.
- * "expired" vs. "wrong code" distinction), matching exactly what
- * `previewInvite` itself is willing to reveal to an unauthenticated
- * visitor.
- */
-function UnavailableInvite() {
-  return (
-    <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6">
-      <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
-      <h1 className="mt-4 text-2xl font-extrabold text-foreground">This invite isn&apos;t available</h1>
-      <p className="mt-2 text-base text-muted-foreground">
-        This link may have been revoked, expired, run out of uses, or point to a competition
-        that&apos;s no longer open to new joins. Double-check it with whoever sent it.
-      </p>
-      <div className="mt-6 flex justify-center">
-        <Link href="/" className={CTA_CLASSES}>
-          Back to ileadit
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-function GenericErrorInvite() {
-  return (
-    <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-6">
-      <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
-      <h1 className="mt-4 text-2xl font-extrabold text-foreground">We couldn&apos;t load this invite</h1>
-      <p className="mt-2 text-base text-muted-foreground">
-        Something went wrong talking to ileadit. Try reloading the page.
-      </p>
-      <div className="mt-6 flex justify-center">
-        <Link href="/" className={CTA_CLASSES}>
-          Back to ileadit
-        </Link>
-      </div>
-    </div>
-  );
-}
-
-const SECONDARY_CTA_CLASSES =
-  "flex h-12 w-full max-w-xs items-center justify-center rounded-full border border-brand-navy/30 bg-card px-6 text-base font-bold text-brand-navy transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy";
 
 /**
  * JOIN-CODE-W: new players join in the app, where the age confirmation and
@@ -251,50 +258,6 @@ function InviteCodeBlock({ code }: { code: string }) {
   );
 }
 
-const APP_STEPS: string[] = [
-  "Get ileadit free.",
-  "Open it and set up your account.",
-  "Come back here and tap Open in the ileadit app, or enter the code in Competitions.",
-];
-
-/**
- * The three steps, sitting right under the app button. Step 1 carries the
- * store buttons from `storeLinks.ts` (no button for a store with no listing;
- * when there is no listing at all, the shared early-access sentence instead).
- */
-function AppSteps() {
-  const noStoreYet = !PLAY_STORE_URL && !APP_STORE_URL;
-  return (
-    <div className="w-full rounded-3xl border border-dashed border-border bg-muted/40 p-5 text-left">
-      <p className="text-xs font-bold uppercase tracking-wide text-coral-text">How to join</p>
-      <ol role="list" className="mt-3 space-y-3">
-        {APP_STEPS.map((title, index) => (
-          <li key={title} className="flex gap-3">
-            <span
-              aria-hidden="true"
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-navy text-sm font-bold text-on-navy-foreground"
-            >
-              {index + 1}
-            </span>
-            <div className="min-w-0 pt-0.5">
-              <p className="text-sm font-bold text-foreground">{title}</p>
-              {index === 0 ? (
-                noStoreYet ? (
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {storeAvailabilityCopy(PLAY_STORE_URL, APP_STORE_URL)}
-                  </p>
-                ) : (
-                  <StoreButtons className="mt-2" />
-                )
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
 /**
  * Store buttons and wording come from `src/lib/storeLinks.ts`; no button for
  * a store that has no listing yet.
@@ -338,10 +301,11 @@ function InvitePreviewCard({
 }) {
   const url = buildInviteUrl(code);
   const displayCode = formatInviteCodeSpaced(code);
+  const dates = formatShortRange(preview.startDate, preview.endDate, " – ");
 
   return (
     <div
-      className="mx-auto max-w-lg px-5 py-16 text-center sm:px-6"
+      className="mx-auto max-w-lg px-5 py-10 text-center [overflow-wrap:anywhere] sm:px-6"
       role={live ? "status" : undefined}
       aria-live={live ? "polite" : undefined}
     >
@@ -357,9 +321,7 @@ function InvitePreviewCard({
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span>
-          {formatShortDate(preview.startDate) ?? "TBC"} – {formatShortDate(preview.endDate) ?? "TBC"}
-        </span>
+        {dates ? <span>{dates}</span> : null}
         {preview.status === "active" && preview.dayNumber !== null ? (
           <span>
             Day {preview.dayNumber}
@@ -401,36 +363,6 @@ function InvitePreviewCard({
  * States
  * ------------------------------------------------------------------ */
 
-function SignedOutInviteCode({
-  code,
-  preview,
-}: {
-  code: string;
-  preview: InvitePreviewAvailable;
-}) {
-  const redirect = `/invite/${code}`;
-  return (
-    <InvitePreviewCard preview={preview} code={code} codeInPanel hideGetApp>
-      <InviteCodeBlock code={code} />
-      <div className="mt-2 flex w-full justify-center">
-        <OpenInAppButton code={code} primary />
-      </div>
-      <div className="mt-2 w-full">
-        <AppSteps />
-      </div>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Already playing?{" "}
-        <Link
-          href={`/login?redirect=${encodeURIComponent(redirect)}`}
-          className="font-bold text-brand-navy underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
-        >
-          Sign in to join here.
-        </Link>
-      </p>
-    </InvitePreviewCard>
-  );
-}
-
 function SignedInInviteCode({
   code,
   preview,
@@ -440,7 +372,14 @@ function SignedInInviteCode({
 }) {
   const { user } = useUser();
   if (!user) return null; // Unreachable: caller only renders this once authStatus is "signed-in".
-  return <SignedInInviteCodeContent code={code} preview={preview} uid={user.uid} />;
+  return (
+    <SignedInInviteCodeContent
+      key={`${user.uid}|${preview.competitionId}`}
+      code={code}
+      preview={preview}
+      uid={user.uid}
+    />
+  );
 }
 
 function SignedInInviteCodeContent({

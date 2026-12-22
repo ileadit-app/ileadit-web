@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appID": "3MRWRJHK77.com.ileadit.app",
+        "components": [
+          { "/": "/invite/*", "comment": "Poster and shared invite links open the app" }
+        ]
+      }
+    ]
+  }
+}

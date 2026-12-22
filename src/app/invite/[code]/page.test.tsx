@@ -5,11 +5,10 @@ import InvitePage from "./page";
 import { SHOP_LINKS } from "@/lib/shopLinks";
 
 /**
- * Pins WEB-INV-1's routing split: an 8-character code (any separators/case)
- * renders the NEW `InviteCodeLanding`, while everything else — in practice,
- * always a 20-character Firestore competition-ID legacy link — renders the
- * existing `InviteLanding` unchanged, receiving the raw `code` value as
- * `competitionId`. Both real components are stubbed here; this file only
+ * Pins the routing split: an 8-character code (any separators/case) renders
+ * `InviteCodeLanding`; a genuine competition ID renders the legacy
+ * `InviteLanding` with the raw `code` value as `competitionId`; anything
+ * unrecognised is "not available". Both real components are stubbed here; this file only
  * proves the routing decision, not either component's own rendering (that's
  * `InviteCodeLanding.test.tsx` / `InviteLanding.test.tsx`'s job).
  *
@@ -30,9 +29,35 @@ vi.mock("@/components/invite/InviteLanding", () => ({
   ),
 }));
 
-vi.mock("@/components/invite/InviteCodeLanding", () => ({
-  InviteCodeLanding: ({ code }: { code: string }) => <div data-testid="code-landing">{code}</div>,
-}));
+vi.mock("@/components/invite/InviteCodeLanding", async () => {
+  const { ShopRoundLine } = await vi.importActual<typeof import("@/components/invite/PosterInvite")>(
+    "@/components/invite/PosterInvite",
+  );
+  return {
+    InviteCodeLanding: ({
+      code,
+      shop,
+    }: {
+      code: string;
+      shop?: import("@/lib/shopLinks").ShopRoundInfo;
+    }) => (
+      <div data-testid="code-landing">
+        {code}
+        {shop ? <ShopRoundLine shop={shop} /> : null}
+      </div>
+    ),
+  };
+});
+
+// WEB-INVITE-FALLBACK-1: a shop code asks the engine first. These routing tests
+// model "engine does not know shop codes yet" (silent fallback to the static list).
+vi.mock("@/lib/invites", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/invites")>("@/lib/invites");
+  return {
+    ...actual,
+    previewInvite: vi.fn().mockResolvedValue({ status: "success", result: { available: false } }),
+  };
+});
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -68,10 +93,45 @@ describe("/invite/[code] — routing split", () => {
     expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["a space", "K7M4%20PQX2"],
+    ["quotes", "%22K7M4PQX2%22"],
+    ["a path climb", "..%2FK7M4PQX2"],
+  ])("a percent-encoded 8-character code is decoded before it is recognised (%s)", async (_label, segment) => {
+    await renderPage(segment);
+    expect(screen.getByTestId("code-landing")).toHaveTextContent("K7M4");
+    expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
+  });
+
   it("MUT-ROUTE-2: a 20-character Firestore competition ID renders the legacy InviteLanding", async () => {
     const legacyId = "aBcDeFgHiJkLmNoPqRsT";
     await renderPage(legacyId);
     expect(screen.getByTestId("legacy-landing")).toHaveTextContent(legacyId);
+    expect(screen.queryByTestId("code-landing")).not.toBeInTheDocument();
+  });
+
+  it("the other competition-ID shape, open-yyyy-MM-dd, also renders the legacy InviteLanding", async () => {
+    await renderPage("open-2027-01-11");
+    expect(screen.getByTestId("legacy-landing")).toHaveTextContent("open-2027-01-11");
+  });
+
+  it.each([
+    ["too short", "ABC"],
+    ["9 characters", "K7M4PQX29"],
+    ["19 characters", "aBcDeFgHiJkLmNoPqRs"],
+    ["21 characters", "aBcDeFgHiJkLmNoPqRsTu"],
+    ["20 characters, one a dash", "aBcDeFgHiJ-LmNoPqRsT"],
+    ["not a date", "open-tomorrow-9"],
+    ["a script tag", encodeURIComponent("BEAN26\"><script>alert(1)</script>")],
+    ["a script tag, not encoded", "<script>alert(1)</script>"],
+    ["a path climb", encodeURIComponent("../../competitions/new")],
+    ["a legacy ID with a path climb", encodeURIComponent("../aBcDeFgHiJkLmNoPqRsT")],
+    ["a malformed escape", "%E0%A4%A"],
+    ["very long", "A".repeat(5000)],
+  ])("a link that is no kind of code is 'not available', never an invitation (%s)", async (_label, code) => {
+    await renderPage(code);
+    expect(screen.getByRole("heading", { name: "This invite isn't available" })).toBeInTheDocument();
+    expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
     expect(screen.queryByTestId("code-landing")).not.toBeInTheDocument();
   });
 });
@@ -86,11 +146,16 @@ describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
 
   it("a shop code renders InviteCodeLanding with the round's invite code, plus the round line", async () => {
     await renderPage("bean26");
-    expect(screen.getByTestId("code-landing")).toHaveTextContent("AAAA2222");
+    expect(await screen.findByTestId("code-landing")).toHaveTextContent("AAAA2222");
     expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
     expect(screen.getByTestId("shop-round-line")).toHaveTextContent(
       "Bean There · Round 1 of 1, 6 Jan to 31 Dec",
     );
+  });
+
+  it("a shop code with a stray encoded quote is still that shop, not an 8-character code", async () => {
+    await renderPage("BEAN26%22");
+    expect(await screen.findByTestId("shop-round-line")).toHaveTextContent("Bean There");
   });
 
   it("an 8-character invite still renders InviteCodeLanding with that code, and no shop line", async () => {
@@ -105,12 +170,13 @@ describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
     expect(screen.queryByTestId("shop-round-line")).not.toBeInTheDocument();
   });
 
-  it("an unknown 4-7 character code falls through to the legacy path unchanged", async () => {
-    await renderPage("NOPE99");
-    expect(screen.getByTestId("legacy-landing")).toHaveTextContent("NOPE99");
+  it("an unknown 4-7 character code is 'not available': it never reaches the legacy path", async () => {
+    await renderPage("NPE99");
+    expect(await screen.findByRole("heading", { name: "This invite isn't available" })).toBeInTheDocument();
+    expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
   });
 
-  it("after the last round: friendly finished page with a /download link, no landing", async () => {
+  it("after the last round: the finished page, no landing", async () => {
     SHOP_LINKS.length = 0;
     SHOP_LINKS.push({
       ...FIXTURE_SHOP,
@@ -118,9 +184,9 @@ describe("/invite/[code] — shop links (WEB-SHOP-LINK)", () => {
     });
     await renderPage("BEAN26");
     expect(
-      screen.getByText("Bean There's ileadit rounds have finished. Thanks for playing!"),
+      await screen.findByRole("heading", { name: "This shop's rounds have finished" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /get the app/i })).toHaveAttribute("href", "/download");
+    expect(screen.getByText(/rounds at Bean There are done/)).toBeInTheDocument();
     expect(screen.queryByTestId("code-landing")).not.toBeInTheDocument();
     expect(screen.queryByTestId("legacy-landing")).not.toBeInTheDocument();
   });
