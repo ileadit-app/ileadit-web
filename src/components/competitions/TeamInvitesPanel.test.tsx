@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TeamInvitesPanel } from "./TeamInvitesPanel";
 
 /** Mocked at the callable boundary, so the wrappers and messages are real. */
@@ -109,6 +109,22 @@ describe("TeamInvitesPanel", () => {
     expect(await createIn("t2")).toBeInTheDocument();
     expect(screen.getByText("BBBB-2222")).toBeInTheDocument();
     expect(engine.previewInvite).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a team's button", () => createIn("t1"), { competitionId: "comp_1", teamId: "t1", label: "Sales" }],
+    ["the general button", () => screen.findByRole("button", { name: "Create invite link" }), { competitionId: "comp_1" }],
+  ])("makes one link when %s is double-clicked", async (_name, find, sent) => {
+    let answer: (value: unknown) => void = () => {};
+    engine.createInvite.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<TeamInvitesPanel competition={competition} />);
+    await createIn("t1");
+    const button = await find();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    await act(async () => answer({ code: "K7M4PQX2", displayCode: "K7M4-PQX2", url: "x" }));
+    expect(engine.createInvite.mock.calls).toEqual([[sent]]);
   });
 
   it("recovers from a failed list", async () => {

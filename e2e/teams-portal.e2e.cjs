@@ -160,11 +160,7 @@ async function open(browser, width, { doc = competitionDoc(), invites = [], refu
     const refusal = refuse?.(name, data);
     if (refusal) return json(route, { error: { message: "engine text", ...refusal } }, 400);
     if (name === "createCompetition") return json(route, { result: { competitionId: CID } });
-    if (name === "listInvites") return json(route, { result: { invites: invites.map(({ teamId, ...i }) => i) } });
-    if (name === "previewInvite") {
-      const invite = invites.find((i) => i.code === data.code);
-      return json(route, { result: { available: true, ...(invite?.teamId ? { teamId: invite.teamId } : {}) } });
-    }
+    if (name === "listInvites") return json(route, { result: { invites } });
     if (name === "createInvite") {
       const invite = makeInvite("NEWT2222", data.teamId, data.label);
       invites.unshift(invite);
@@ -265,11 +261,12 @@ async function teamLinks(browser, width) {
   check(`${tag}: finds the existing link and shows the count`, await row("t1").getByText("9 joined").isVisible());
   await dotBorders(tag, page.locator('[data-testid^="team-"] span[style*="background-color"]'));
   check(`${tag}: shows the balance hint`, await page.getByText("Teams differ in size by more than 2").isVisible());
-  await row("t2").getByRole("button", { name: /Create invite link/ }).click();
+  await row("t2").getByRole("button", { name: /Create invite link/ }).dblclick();
   await row("t2").getByText("ileadit.co.uk/invite/NEWT2222").waitFor();
   check(`${tag}: creates one link, for that team`,
     JSON.stringify(called(calls, "createInvite")) === JSON.stringify([{ competitionId: CID, label: "Operations", teamId: "t2" }]),
     JSON.stringify(called(calls, "createInvite")));
+  check(`${tag}: looks up no invite one by one`, called(calls, "previewInvite").length === 0);
   await row("t2").getByRole("button", { name: /Copy link/ }).click();
   check(`${tag}: copies the full link`,
     (await page.evaluate(() => navigator.clipboard.readText())) === "https://ileadit.co.uk/invite/NEWT2222");
@@ -296,18 +293,35 @@ async function refusedLink(browser) {
   await context.close();
 }
 
+async function closedByEngine(browser) {
+  const { context, page } = await open(browser, 390, {
+    refuse: (name) =>
+      name === "createInvite" ? { status: "FAILED_PRECONDITION", details: { reason: "team-joins-closed" } } : null,
+  });
+  await signIn(page, `/competitions/${CID}`);
+  await page.getByTestId("team-t1").getByRole("button", { name: /Create invite link/ }).click();
+  await page.getByText("Teams are locked").waitFor();
+  check("closed@390: a joins-closed refusal shows the locked state",
+    (await page.getByRole("button", { name: /Create invite link/ }).count()) === 0);
+  await context.close();
+}
+
 async function locked(browser, width) {
   const tag = `locked@${width}`;
-  const { context, page, calls, csp } = await open(browser, width, {
+  const { context, page, csp } = await open(browser, width, {
     doc: competitionDoc({ status: "active", startDate: "2020-01-04", endDate: "2099-01-18" }),
+    invites: [{ ...makeInvite("SALE2222", "t1", "Sales"), useCount: 9 }],
   });
   await signIn(page, `/competitions/${CID}`);
   await page.getByText("Teams are locked").waitFor();
-  check(`${tag}: no link buttons and no invite requests`,
-    (await page.getByRole("button", { name: /invite link|Copy link|QR code/ }).count()) === 0 &&
-      called(calls, "listInvites").length === 0);
+  await page.getByText("SALE-2222").waitFor();
+  check(`${tag}: keeps the link's use count and Revoke`,
+    (await page.getByText("9 joins").isVisible()) && (await page.getByRole("button", { name: "Revoke" }).isVisible()));
+  check(`${tag}: no create, copy or QR buttons`,
+    (await page.getByRole("button", { name: /invite link|Copy link|QR code/ }).count()) === 0);
   await layout(page, tag, csp);
   await shoot(page, page.locator('section[aria-labelledby="teams-panel-heading"]'), `team-panel-locked-${width}`);
+  await shoot(page, page, `team-panel-locked-page-${width}`);
   await context.close();
 }
 
@@ -339,6 +353,7 @@ async function flagOff(browser) {
         await locked(browser, width);
       }
       await refusedLink(browser);
+      await closedByEngine(browser);
     } else {
       await flagOff(browser);
     }
