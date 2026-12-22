@@ -1,56 +1,92 @@
+import { Clock } from "lucide-react";
 import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/storeLinks";
 
 /**
  * The OFFICIAL store badge artwork (WEB-INVITE-FALLBACK-1), stored locally in
- * `public/badges/` and never recoloured or restyled:
+ * `public/badges/` and never recoloured, cropped or restyled:
  * - Apple "Download on the App Store" (black, US-UK SVG) from Apple's
  *   marketing-tools badge generator. Alt text: "Download on the App Store".
  * - Google "Get it on Google Play" (generic English PNG) from Google's badge
  *   page. Alt text: "Get it on Google Play".
  * Each badge is a link only when its listing exists in `storeLinks.ts`.
+ *
+ * Heights are the mock-up's plate heights: 68px on a phone (`lg`), 56px in
+ * the desktop card (`md`).
  */
+export type BadgeSize = "lg" | "md";
 
 const BADGE_LINK =
-  "inline-flex items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy";
+  "relative inline-flex shrink-0 rounded-xl transition-transform active:scale-[0.98] focus-visible:outline-4 focus-visible:outline-offset-2";
+/** Gold on the navy phone page, navy on the white desktop card. */
+const FOCUS: Record<BadgeSize, string> = {
+  lg: "focus-visible:outline-brand-gold",
+  md: "focus-visible:outline-brand-navy",
+};
 
-export function AppStoreBadge() {
-  if (!APP_STORE_URL) {
-    return (
-      <p
-        data-testid="app-store-coming-soon"
-        className="inline-flex min-h-12 items-center justify-center rounded-xl border border-dashed border-brand-navy/40 bg-card px-5 text-sm font-bold text-brand-navy"
-      >
-        Coming soon to the App Store
-      </p>
-    );
-  }
+export function AppStoreBadge({ size = "lg" }: { size?: BadgeSize }) {
+  if (!APP_STORE_URL) return <AppStoreComingSoon size={size} />;
   return (
-    <a href={APP_STORE_URL} className={BADGE_LINK}>
+    <a href={APP_STORE_URL} className={`${BADGE_LINK} ${FOCUS[size]}`}>
       {/* Official static badge artwork: nothing for next/image to optimise. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/badges/app-store-badge.svg"
         alt="Download on the App Store"
-        width={144}
-        height={48}
-        className="h-12 w-auto"
+        width={size === "lg" ? 203 : 168}
+        height={size === "lg" ? 68 : 56}
+        className={`${size === "lg" ? "h-[68px]" : "h-14"} w-auto max-w-none`}
       />
     </a>
   );
 }
 
-/** `null` while the Play listing has no URL: no button, never a dead link. */
-export function GooglePlayBadge() {
+/**
+ * Until Apple approves the listing: the mock-up's black plate in the badge's
+ * place, but plain text with a clock. Not a link, not a button, and not
+ * Apple's artwork.
+ */
+function AppStoreComingSoon({ size }: { size: BadgeSize }) {
+  return (
+    <div
+      data-testid="app-store-coming-soon"
+      className={`flex w-full items-center gap-3 rounded-2xl border border-white/70 bg-black text-left text-white ${
+        size === "lg" ? "min-h-[68px] px-5" : "min-h-14 px-4"
+      }`}
+    >
+      <Clock className={`${size === "lg" ? "size-8" : "size-7"} shrink-0`} aria-hidden="true" />
+      <p className="leading-tight">
+        <span className="block text-[13px] font-medium">Coming soon to the </span>
+        <span className={`block font-bold tracking-tight ${size === "lg" ? "text-2xl" : "text-xl"}`}>
+          App Store
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * `null` while the Play listing has no URL: no button, never a dead link.
+ *
+ * Google's PNG (646x250) carries 41px of transparent padding on every side.
+ * The link box is the visible badge, and the untouched image hangs over it by
+ * that padding, so both stores' badges show at the same height.
+ */
+export function GooglePlayBadge({ size = "lg" }: { size?: BadgeSize }) {
   if (!PLAY_STORE_URL) return null;
   return (
-    <a href={PLAY_STORE_URL} className={BADGE_LINK}>
+    <a
+      href={PLAY_STORE_URL}
+      className={`${BADGE_LINK} ${FOCUS[size]} ${size === "lg" ? "h-[68px] w-[228px]" : "h-14 w-[188px]"}`}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/badges/google-play-badge.png"
         alt="Get it on Google Play"
         width={646}
         height={250}
-        className="h-[62px] w-auto"
+        className={`absolute max-w-none ${
+          size === "lg" ? "-left-[16.6px] -top-[16.6px] h-[101.2px]" : "-left-[13.7px] -top-[13.7px] h-[83.3px]"
+        } w-auto`}
       />
     </a>
   );

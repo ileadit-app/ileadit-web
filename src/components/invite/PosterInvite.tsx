@@ -16,7 +16,7 @@ import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { AppStoreBadge, GooglePlayBadge } from "./StoreBadges";
 import { InviteQrCode } from "./InviteQrCode";
-import { InviteWordmark } from "./InvitePageShell";
+import { InviteWordmark, NAVY_FOCUS } from "./InvitePageShell";
 import { InviteShopCard } from "./InviteShopCard";
 
 /**
@@ -146,7 +146,19 @@ function PlatformStoreArea({ platform, shareUrl }: { platform: Platform; shareUr
 
 /** No listing for this visitor's store yet: say so in words, never a dead button. */
 function AvailabilityNote() {
-  return <p className="text-sm text-muted-foreground">{storeAvailabilityCopy(PLAY_STORE_URL, APP_STORE_URL)}</p>;
+  return <p className="text-center text-sm font-semibold">{storeAvailabilityCopy(PLAY_STORE_URL, APP_STORE_URL)}</p>;
+}
+
+/** Opens the app on the round's real 8-character invite, never the shop code. */
+function OpenAppLink({ code, className }: { code: string; className?: string }) {
+  return (
+    <a
+      href={buildAppInviteUrl(code)}
+      className={`flex min-h-11 items-center text-[15px] font-semibold text-white underline decoration-brand-gold decoration-2 underline-offset-4 ${NAVY_FOCUS} ${className ?? ""}`}
+    >
+      Already have ileadit? Open it
+    </a>
+  );
 }
 
 function StepsStrip({ shop }: { shop: boolean }) {
@@ -199,18 +211,10 @@ export function PosterSignedOut({
 
       <InviteShopCard preview={preview} shop={shop} />
 
-      <div className="mt-6">
+      <div className="flex flex-col gap-3">
         <PlatformStoreArea platform={platform} shareUrl={shareUrl} />
+        {isPhone ? <OpenAppLink code={code} className="justify-center" /> : null}
       </div>
-
-      {isPhone ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Already have ileadit?{" "}
-          <a href={buildAppInviteUrl(code)} className={LINK_CLASSES}>
-            Open it
-          </a>
-        </p>
-      ) : null}
 
       <div className="mt-8 rounded-3xl border border-border bg-card p-5">
         <StepsStrip shop={Boolean(shop)} />
