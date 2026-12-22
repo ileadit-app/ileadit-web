@@ -108,7 +108,11 @@ function AssignedTeam({ team, onJoin }: { team: JoinableTeam | null; onJoin: Joi
       <h2 className={HEADING}>
         {full && team ? team.name : `You're joining ${team?.name ?? "a team"}`}
       </h2>
-      {team ? <TeamPanel team={{ ...team, full }} /> : null}
+      {team ? (
+        <TeamPanel team={{ ...team, full }} />
+      ) : (
+        <p className="mt-2 text-center text-sm text-muted-foreground">Reload to see your team.</p>
+      )}
       {full ? (
         <div className="mt-4">
           <Notice refusal={refusal !== null}>{TEAM_LINK_FULL_MESSAGE}</Notice>

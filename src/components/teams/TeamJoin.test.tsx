@@ -194,6 +194,13 @@ describe("an invite for one team", () => {
     expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
   });
 
+  it("suggests a reload when its own team is missing from the list", async () => {
+    preview = { teams: [OPS], teamId: "t1" };
+    renderCode();
+    expect(await screen.findByText("Reload to see your team.")).toBeInTheDocument();
+    expect(button("Join this team")).toBeEnabled();
+  });
+
   it("announces it as an alert when the join itself was refused", async () => {
     refuse = { code: "resource-exhausted", reason: "team-full" };
     renderCode();
