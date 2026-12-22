@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Copy, Flag, Search } from "lucide-react";
+import { ArrowRight, Check, Copy, Flag, Search, Smartphone } from "lucide-react";
 import { formatShortDate } from "@/lib/competitionDates";
 import {
   buildAppInviteUrl,
@@ -21,16 +21,16 @@ import { InviteShopCard, ShopTile } from "./InviteShopCard";
 /**
  * WEB-INVITE-FALLBACK-1: the signed-out view a poster QR lands on when the
  * ileadit app is NOT installed (installed phones open the app directly via
- * Universal Links / App Links and never see this). Built from the approved
- * brief `LACEY-invite-fallback-page-design-1`:
+ * Universal Links / App Links and never see this). Layout, sizes and colours
+ * come from the approved mock-up b_m1JIAn02qQX; the navy page itself is
+ * `app/invite/[code]/layout.tsx`.
  *
- * - phone: shop + round line, ONE store button for the visitor's own store,
- *   a quiet "Already have ileadit? Open it" link, the three steps, the
- *   "scan any day" note;
- * - iPhone only: a quiet invite-code panel with Copy code (an iPhone cannot
- *   pass the code through the App Store, so the visitor carries it);
- * - desktop: the QR of the same link plus both badges;
- * - round finished: `FinishedShop`.
+ * - phone: shop card, ONE store badge for the visitor's own store, "Already
+ *   have ileadit? Open it", the three steps, the scan-any-day note;
+ * - iPhone only: the invite-code panel with Copy code (an iPhone cannot pass
+ *   the code through the App Store, so the visitor carries it);
+ * - desktop: the same content plus the QR of the same link and both badges;
+ * - rounds over: `FinishedShop`.
  */
 
 /** "The Bean Counter · Round 2 of 3, 11 Jan to 17 Jan" */
@@ -110,7 +110,8 @@ export function CopyCodePanel({ code, shop }: { code: string; shop: boolean }) {
   );
 }
 
-function PlatformStoreArea({ platform, shareUrl }: { platform: Platform; shareUrl: string }) {
+/** A phone sees its own store only. A computer (finished screen) sees both. */
+function PlatformStoreArea({ platform }: { platform: Platform }) {
   if (platform === "ios") {
     return (
       <div className="flex justify-center">
@@ -127,23 +128,13 @@ function PlatformStoreArea({ platform, shareUrl }: { platform: Platform; shareUr
       <AvailabilityNote />
     );
   }
-  return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="flex flex-col items-center gap-2">
-        <InviteQrCode value={shareUrl} size={176} label={`QR code for ${shareUrl}`} />
-        <p className="max-w-xs text-sm text-muted-foreground">
-          Scan this with your phone&apos;s camera to open the invite there.
-        </p>
-      </div>
-      {PLAY_STORE_URL || APP_STORE_URL ? (
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <AppStoreBadge />
-          <GooglePlayBadge />
-        </div>
-      ) : (
-        <AvailabilityNote />
-      )}
+  return PLAY_STORE_URL || APP_STORE_URL ? (
+    <div className="flex flex-col items-center gap-3">
+      <AppStoreBadge />
+      <GooglePlayBadge />
     </div>
+  ) : (
+    <AvailabilityNote />
   );
 }
 
@@ -210,10 +201,13 @@ export function PosterSignedOut({
   shop?: ShopRoundInfo;
 }) {
   const platform = usePlatform();
-  const isPhone = platform !== "desktop";
   // The poster's own link is the shop code; the QR must encode that same URL.
   const publicCode = shop ? shop.code : code;
   const shareUrl = buildInviteUrl(publicCode);
+
+  if (platform === "desktop") {
+    return <DesktopInvite code={code} preview={preview} shop={shop} shareUrl={shareUrl} />;
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col gap-5 px-5 pb-8 pt-6 text-white">
@@ -225,8 +219,8 @@ export function PosterSignedOut({
       <InviteShopCard preview={preview} shop={shop} />
 
       <div className="flex flex-col gap-3">
-        <PlatformStoreArea platform={platform} shareUrl={shareUrl} />
-        {isPhone ? <OpenAppLink code={code} className="justify-center" /> : null}
+        <PlatformStoreArea platform={platform} />
+        <OpenAppLink code={code} className="justify-center" />
       </div>
 
       <StepsStrip shop={Boolean(shop)} />
@@ -234,6 +228,73 @@ export function PosterSignedOut({
       {platform === "ios" ? <CopyCodePanel code={publicCode} shop={Boolean(shop)} /> : null}
 
       <ScanNote shop={Boolean(shop)} className="text-center text-sm" />
+    </div>
+  );
+}
+
+/** A computer: the same invite, plus a QR of the same link and both badges. */
+function DesktopInvite({
+  code,
+  preview,
+  shop,
+  shareUrl,
+}: {
+  code: string;
+  preview: InvitePreviewAvailable;
+  shop?: ShopRoundInfo;
+  shareUrl: string;
+}) {
+  return (
+    <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-5 py-8 sm:px-10 xl:px-16">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <InviteWordmark />
+        <OpenAppLink code={code} />
+      </header>
+
+      <div className="grid flex-1 grid-cols-1 items-center gap-10 py-8 lg:grid-cols-2 lg:gap-16 lg:py-0">
+        <div className="flex flex-col gap-6">
+          <p className="text-sm font-extrabold uppercase tracking-widest text-brand-gold">
+            You&apos;re invited to play
+          </p>
+          <div className="max-w-[440px]">
+            <InviteShopCard preview={preview} shop={shop} />
+          </div>
+          <div className="max-w-[520px]">
+            <StepsStrip shop={Boolean(shop)} />
+          </div>
+          <ScanNote shop={Boolean(shop)} className="max-w-[460px] text-[15px]" />
+        </div>
+
+        <section
+          aria-label="Scan to play"
+          className="flex flex-col items-center gap-6 rounded-[32px] bg-white p-6 text-brand-navy shadow-[0_8px_0_0_rgba(0,0,0,0.25)] sm:p-10"
+        >
+          <h2 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight">
+            <Smartphone className="size-6 text-brand-coral" aria-hidden="true" />
+            Scan with your phone
+          </h2>
+          <div className="rounded-3xl border-4 border-brand-navy p-4">
+            <InviteQrCode
+              value={shareUrl}
+              size={212}
+              label={`QR code for ${shareUrl}`}
+              darkColor="#192f5f"
+              className=""
+            />
+          </div>
+          <p className="break-all text-center text-sm font-semibold text-brand-navy/80">
+            {shareUrl.replace("https://", "")}
+          </p>
+          {PLAY_STORE_URL || APP_STORE_URL ? (
+            <div className="grid w-full grid-cols-1 items-center justify-items-center gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              <AppStoreBadge size="md" />
+              <GooglePlayBadge size="md" />
+            </div>
+          ) : (
+            <AvailabilityNote />
+          )}
+        </section>
+      </div>
     </div>
   );
 }

@@ -15,12 +15,17 @@ export function InviteQrCode({
   value,
   size = 160,
   label,
+  darkColor,
+  className = "rounded-xl border border-border",
 }: {
   value: string;
   size?: number;
   label: string;
+  darkColor?: string;
+  /** Frame classes for the finished image. */
+  className?: string;
 }) {
-  const state = useQrDataUrl(value, size * 2);
+  const state = useQrDataUrl(value, size * 2, darkColor);
 
   if (state.status === "error") {
     return (
@@ -52,7 +57,7 @@ export function InviteQrCode({
       alt={label}
       width={size}
       height={size}
-      className="rounded-xl border border-border"
+      className={className}
     />
   );
 }

@@ -23,7 +23,12 @@ export type QrDataUrlState =
   | { status: "error" }
   | { status: "success"; dataUrl: string };
 
-export function useQrDataUrl(value: string | null, width = 240): QrDataUrlState {
+export function useQrDataUrl(
+  value: string | null,
+  width = 240,
+  /** Dark module colour as `#rrggbb`. Default: the library's black. */
+  darkColor = "#000000",
+): QrDataUrlState {
   const [state, setState] = useState<QrDataUrlState>({ status: "loading" });
 
   useEffect(() => {
@@ -32,7 +37,7 @@ export function useQrDataUrl(value: string | null, width = 240): QrDataUrlState 
     }
 
     let cancelled = false;
-    QRCode.toDataURL(value, { width, margin: 1 })
+    QRCode.toDataURL(value, { width, margin: 1, color: { dark: darkColor, light: "#ffffff" } })
       .then((dataUrl) => {
         if (!cancelled) setState({ status: "success", dataUrl });
       })
@@ -44,7 +49,7 @@ export function useQrDataUrl(value: string | null, width = 240): QrDataUrlState 
     return () => {
       cancelled = true;
     };
-  }, [value, width]);
+  }, [value, width, darkColor]);
 
   return state;
 }
