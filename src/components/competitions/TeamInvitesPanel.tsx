@@ -264,7 +264,7 @@ function TeamList({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="flex min-w-0 items-center gap-3">
                 <span
-                  className="size-4 shrink-0 rounded-full"
+                  className="size-4 shrink-0 rounded-full border border-muted-foreground"
                   style={{ backgroundColor: team.colour }}
                   aria-hidden="true"
                 />

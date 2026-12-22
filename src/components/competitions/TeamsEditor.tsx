@@ -226,7 +226,7 @@ function TeamRow({
               />
               <span
                 aria-hidden="true"
-                className="block size-7 rounded-full outline-offset-2 outline-brand-navy peer-checked:outline-2 peer-focus-visible:outline-4"
+                className="block size-7 rounded-full border border-muted-foreground outline-offset-2 outline-brand-navy peer-checked:outline-2 peer-focus-visible:outline-4"
                 style={{ backgroundColor: swatch.value }}
               />
             </label>
