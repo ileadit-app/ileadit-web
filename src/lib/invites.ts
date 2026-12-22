@@ -1,5 +1,6 @@
 import { httpsCallable } from "firebase/functions";
 import type { FunctionsError } from "firebase/functions";
+import { parseDayRange } from "./competitionDates";
 import { getFunctionsClient } from "./functions";
 import type { CompetitionStatus } from "./competitionDetail";
 import type { ShopRoundInfo } from "./shopLinks";
@@ -298,6 +299,9 @@ export interface InvitePreviewAvailable {
  * The shop block of a `previewInvite` response, validated field by field, or
  * `null` when there is no usable one (older engine, ordinary invite, or a
  * malformed block). `null` means "use the static shop list instead".
+ *
+ * Bad DATES do not reject the shop: the round and its code are still right, so
+ * the days become `null` and the page simply leaves the dates out.
  */
 export function readShopPreview(
   result: InvitePreviewAvailable,
@@ -311,12 +315,15 @@ export function readShopPreview(
     typeof b.shopName !== "string" ||
     typeof b.roundNumber !== "number" ||
     typeof b.roundCount !== "number" ||
-    typeof b.startDay !== "string" ||
-    typeof b.endDay !== "string" ||
     !isEightCharacterInviteCode(inviteCode)
   ) {
     return null;
   }
+  const { startDay, endDay } = b;
+  const datesAreReal =
+    typeof startDay === "string" &&
+    typeof endDay === "string" &&
+    parseDayRange(startDay, endDay) !== null;
   return {
     inviteCode,
     shop: {
@@ -324,8 +331,8 @@ export function readShopPreview(
       shopName: b.shopName,
       roundNumber: b.roundNumber,
       roundCount: b.roundCount,
-      startDay: b.startDay,
-      endDay: b.endDay,
+      startDay: datesAreReal ? startDay : null,
+      endDay: datesAreReal ? endDay : null,
       status: typeof b.status === "string" ? b.status : null,
     },
   };

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { FinishedShop, PosterSignedOut } from "./PosterInvite";
+import { FinishedShop, PosterSignedOut, ShopRoundLine } from "./PosterInvite";
 import type { InvitePreviewAvailable } from "@/lib/invites";
 import type { ShopRoundInfo } from "@/lib/shopLinks";
 
@@ -93,6 +93,32 @@ describe("PosterSignedOut: content shared by every platform", () => {
     expect(screen.getByText("This round's prize")).toBeInTheDocument();
     expect(screen.getByTestId("invite-prize")).toHaveTextContent("Win a free coffee");
     expect(screen.getByTestId("invite-player-count")).toHaveTextContent("12 players in this round");
+  });
+
+  it.each([
+    ["no dates", null, null],
+    ["an impossible day", "2027-01-11", "2027-02-31"],
+    ["a reversed range", "2027-01-17", "2027-01-11"],
+  ])("%s: the page shows without the date line, never a wrong date", (_label, startDay, endDay) => {
+    for (const ua of [IPHONE, DESKTOP]) {
+      asUserAgent(ua);
+      const { unmount } = render(
+        <PosterSignedOut code="AAAA2222" preview={PREVIEW} shop={{ ...SHOP, startDay, endDay }} />,
+      );
+      expect(screen.getByTestId("shop-round-line").textContent).toBe("Round 2 of 3");
+      expect(screen.getByTestId("invite-prize")).toBeInTheDocument();
+      unmount();
+    }
+    render(<ShopRoundLine shop={{ ...SHOP, startDay, endDay }} />);
+    expect(screen.getByTestId("shop-round-line").textContent).toBe("The Bean Counter · Round 2 of 3");
+  });
+
+  it("an ordinary invite with bad dates also shows without them", () => {
+    asUserAgent(IPHONE);
+    render(<PosterSignedOut code="AAAA2222" preview={{ ...PREVIEW, endDate: "2027-02-31" }} />);
+    expect(screen.getByRole("region", { name: "Competition" }).textContent).toBe(
+      "Bean Counter WeeklyWin a free coffee12 players in this competition",
+    );
   });
 
   it("one player is a player; no prize and no count means no ticket and no line", () => {

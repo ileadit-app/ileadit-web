@@ -10,26 +10,53 @@
 
 /** Parses a `YYYY-MM-DD` calendar date as LOCAL midnight. `new Date("…")`
  * on that string parses as UTC, which shifts the displayed day by one in
- * any negative-offset zone — hence the explicit component parse. */
-export function parseLocalDate(value: string): Date | null {
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return null;
-  return new Date(year, month - 1, day);
+ * any negative-offset zone — hence the explicit component parse.
+ *
+ * Strict: `null` unless it is exactly `YYYY-MM-DD` AND a real day. `new Date`
+ * rolls 2027-02-31 over to 3 March, so the parts are read back and compared.
+ * Takes `unknown` because the value usually comes off the wire. */
+export function parseLocalDate(value: unknown): Date | null {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day);
+  const isRealDay =
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  return isRealDay ? date : null;
+}
+
+/** Both days, or `null` when either is not a real date or they are the wrong
+ * way round. One day (start equals end) is a valid range. */
+export function parseDayRange(startDay: unknown, endDay: unknown): { start: Date; end: Date } | null {
+  const start = parseLocalDate(startDay);
+  const end = parseLocalDate(endDay);
+  return start && end && start <= end ? { start, end } : null;
 }
 
 export function formatShortDate(value: string | null): string | null {
-  const date = value ? parseLocalDate(value) : null;
+  const date = parseLocalDate(value);
   if (!date) return null;
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(date);
 }
 
+/** `"11 Jan to 17 Jan"` (or another joiner). `null` when the range is not a real one. */
+export function formatShortRange(
+  startDay: string | null,
+  endDay: string | null,
+  joiner = " to ",
+): string | null {
+  return parseDayRange(startDay, endDay)
+    ? `${formatShortDate(startDay)}${joiner}${formatShortDate(endDay)}`
+    : null;
+}
+
 /** `"Mon 11 to Sun 17 Jan"`: the invite page's round dates. The first month is
  * named only when the range crosses into another one ("Mon 28 Dec to Sun 3
- * Jan"). `null` when either day is missing or unreadable. */
+ * Jan"). `null` when the range is not a real one (see `parseDayRange`). */
 export function formatWeekdayRange(startDay: string | null, endDay: string | null): string | null {
-  const start = startDay ? parseLocalDate(startDay) : null;
-  const end = endDay ? parseLocalDate(endDay) : null;
-  if (!start || !end) return null;
+  const range = parseDayRange(startDay, endDay);
+  if (!range) return null;
+  const { start, end } = range;
   const part = (date: Date, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat("en-GB", options).format(date);
   const label = (date: Date, withMonth: boolean) =>
@@ -103,7 +130,7 @@ export function isCompetitionStartingToday(
   timeZone: string | null,
   now: Date = new Date(),
 ): boolean {
-  if (!startDate) return false;
+  if (!startDate || !parseLocalDate(startDate)) return false;
   return zonedDateString(now, resolveZone(timeZone)) >= startDate;
 }
 

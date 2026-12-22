@@ -34,6 +34,18 @@ describe("readShopPreview (engine shop block, read defensively)", () => {
     delete noStatus.status;
     expect(readShopPreview({ ...BASE, shop: noStatus, inviteCode: "AAAA2222" })?.shop.status).toBeNull();
   });
+  it.each([
+    ["an impossible day", { endDay: "2027-02-31" }],
+    ["an overflowing month", { startDay: "2027-13-01" }],
+    ["a reversed range", { startDay: "2027-01-17", endDay: "2027-01-11" }],
+    ["not a date", { startDay: "<b>soon</b>" }],
+    ["the wrong type", { startDay: 20270111 }],
+    ["a missing day", { endDay: undefined }],
+  ])("bad dates (%s) drop both dates but keep the shop and its code", (_label, bad) => {
+    const out = readShopPreview({ ...BASE, shop: { ...SHOP, ...bad }, inviteCode: "AAAA2222" });
+    expect(out?.inviteCode).toBe("AAAA2222");
+    expect(out?.shop).toMatchObject({ shopName: "Bean There", roundNumber: 2, startDay: null, endDay: null });
+  });
   it("no shop block (ordinary invite or older engine) is null", () => {
     expect(readShopPreview(BASE)).toBeNull();
   });

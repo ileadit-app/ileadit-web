@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Copy, Flag, Search, Smartphone } from "lucide-react";
-import { formatShortDate } from "@/lib/competitionDates";
+import { formatShortRange } from "@/lib/competitionDates";
 import {
   buildAppInviteUrl,
   buildInviteUrl,
@@ -35,10 +35,11 @@ import { InviteShopCard, ShopTile } from "./InviteShopCard";
 
 /** "The Bean Counter · Round 2 of 3, 11 Jan to 17 Jan" */
 export function ShopRoundLine({ shop }: { shop: ShopRoundInfo }) {
+  const dates = formatShortRange(shop.startDay, shop.endDay);
   return (
     <p data-testid="shop-round-line" className="text-sm font-bold text-muted-foreground">
-      {shop.shopName} · Round {shop.roundNumber} of {shop.roundCount},{" "}
-      {formatShortDate(shop.startDay) ?? "TBC"} to {formatShortDate(shop.endDay) ?? "TBC"}
+      {shop.shopName} · Round {shop.roundNumber} of {shop.roundCount}
+      {dates ? `, ${dates}` : ""}
     </p>
   );
 }

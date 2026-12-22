@@ -40,7 +40,8 @@ export const SHOP_CODE_MAX_LENGTH = 7;
 /**
  * What the invite page shows about a shop's round, whichever source it came
  * from: the engine's `previewInvite` `shop` block (preferred) or the static
- * `SHOP_LINKS` list (fallback). Days are `yyyy-MM-dd`.
+ * `SHOP_LINKS` list (fallback). Days are `yyyy-MM-dd`, or both `null` when the
+ * source gave no real date range: the page then shows no dates at all.
  */
 export interface ShopRoundInfo {
   /** The poster's shop code, e.g. `BEAN26` (normalised). */
@@ -48,8 +49,8 @@ export interface ShopRoundInfo {
   shopName: string;
   roundNumber: number;
   roundCount: number;
-  startDay: string;
-  endDay: string;
+  startDay: string | null;
+  endDay: string | null;
   status: string | null;
 }
 

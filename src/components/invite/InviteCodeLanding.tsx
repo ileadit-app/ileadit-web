@@ -7,7 +7,7 @@ import { useUser } from "@/context/AuthContext";
 import { LogoMark } from "@/components/brand/Logo";
 import { CompetitionStatusChip } from "@/components/status/CompetitionStatusChip";
 import { useOwnMembership } from "@/lib/competitionDetail";
-import { formatShortDate } from "@/lib/competitionDates";
+import { formatShortRange } from "@/lib/competitionDates";
 import {
   previewInvite,
   acceptInvite,
@@ -301,6 +301,7 @@ function InvitePreviewCard({
 }) {
   const url = buildInviteUrl(code);
   const displayCode = formatInviteCodeSpaced(code);
+  const dates = formatShortRange(preview.startDate, preview.endDate, " – ");
 
   return (
     <div
@@ -320,9 +321,7 @@ function InvitePreviewCard({
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        <span>
-          {formatShortDate(preview.startDate) ?? "TBC"} – {formatShortDate(preview.endDate) ?? "TBC"}
-        </span>
+        {dates ? <span>{dates}</span> : null}
         {preview.status === "active" && preview.dayNumber !== null ? (
           <span>
             Day {preview.dayNumber}

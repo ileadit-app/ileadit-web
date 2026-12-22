@@ -191,6 +191,31 @@ describe("InviteCodeLanding — signed-in, not a member yet", () => {
   });
 });
 
+describe("InviteCodeLanding: signed-in dates", () => {
+  beforeEach(() => {
+    useUserMock.mockReturnValue({ status: "signed-in", user: { uid: "u1" } });
+    useOwnMembershipMock.mockReturnValue({ status: "not-member" });
+  });
+
+  it("shows a real range", () => {
+    render(<InviteCodeLanding code={CODE} initialPreview={AVAILABLE_ACTIVE} />);
+    expect(screen.getByText("15 Sept – 22 Sept")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["an impossible day", { endDate: "2026-09-31" }],
+    ["a reversed range", { endDate: "2026-09-01" }],
+    ["a missing day", { startDate: null }],
+  ])("%s: no date line, the rest of the invite still shows", (_label, bad) => {
+    const { container } = render(
+      <InviteCodeLanding code={CODE} initialPreview={{ ...AVAILABLE_ACTIVE, ...bad }} />,
+    );
+    expect(screen.getByRole("heading", { name: "Step Champs" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join competition" })).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Sep|Oct|TBC|Invalid/);
+  });
+});
+
 describe("InviteCodeLanding — signed-in, already a member", () => {
   it("MUT-INV-7: shows 'already a player' copy and a View competition link, not a Join button", async () => {
     previewInviteMock.mockResolvedValueOnce({ status: "success", result: AVAILABLE_ACTIVE });
