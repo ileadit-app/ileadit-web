@@ -190,7 +190,7 @@ describe("CreateCompetitionForm: teams", () => {
     typeName(2, "Ops");
     fireEvent.change(minSize(), { target: { value: "2" } });
     submit();
-    expect(minSize()).toHaveAccessibleDescription("Enter a whole number from 3 to 50.");
+    expect(minSize()).toHaveAccessibleDescription(/^Enter a whole number from 3 to 50\./);
     expect(screen.queryByText(/Teams are/)).toBeNull();
     fireEvent.change(minSize(), { target: { value: "12" } });
     submit();
@@ -201,6 +201,44 @@ describe("CreateCompetitionForm: teams", () => {
     submit();
     await waitFor(() => expect(createCallable).toHaveBeenCalledTimes(1));
     expect(createCallable.mock.calls[0][0]).toMatchObject({ minTeamSize: 12, maxTeamSize: 20 });
+  });
+
+  it("describes both size fields with the help text, alongside any error", () => {
+    openTeams();
+    const help = /Teams are 5 to 10 players\. A team below the smallest size isn't ranked/;
+    expect(minSize()).toHaveAccessibleDescription(help);
+    expect(maxSize()).toHaveAccessibleDescription(help);
+    fireEvent.change(minSize(), { target: { value: "2" } });
+    submit();
+    expect(minSize()).toHaveAccessibleDescription(/^Enter a whole number.*A team below the smallest size/);
+  });
+
+  it("marks both size fields when the engine refuses them, until either one changes", async () => {
+    openTeams();
+    typeName(1, "Sales");
+    typeName(2, "Ops");
+    refuseWith("invalid-argument", { reason: "bad-team-size" });
+    submit();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).not.toMatch(/\d/);
+    for (const field of [minSize(), maxSize()]) {
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field).toHaveAccessibleDescription(/^Check this team size\./);
+    }
+    fireEvent.change(maxSize(), { target: { value: "9" } });
+    expect(minSize()).not.toHaveAttribute("aria-invalid");
+    expect(maxSize()).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("leaves the size fields alone on any other refusal", async () => {
+    openTeams();
+    typeName(1, "Sales");
+    typeName(2, "Ops");
+    refuseWith("invalid-argument", { reason: "too-many-teams" });
+    submit();
+    await screen.findByRole("alert");
+    expect(minSize()).not.toHaveAttribute("aria-invalid");
+    expect(maxSize()).not.toHaveAttribute("aria-invalid");
   });
 
   it("ignores a bad team size after switching back to Individual", async () => {
@@ -248,7 +286,7 @@ describe("CreateCompetitionForm: teams", () => {
   it.each([
     ["failed-precondition", { reason: "teams-disabled" }, /aren't available yet/],
     ["invalid-argument", { reason: "too-many-teams", max: 20 }, /too many teams/],
-    ["invalid-argument", { reason: "bad-team-size" }, /whole numbers from 3 to 50/],
+    ["invalid-argument", { reason: "bad-team-size" }, /^Check the team sizes: the smallest can't be more than the biggest, and both must be in the allowed range\.$/],
     ["failed-precondition", { reason: "team-prize-not-allowed" }, /can't have a prize/],
     ["failed-precondition", { reason: "team-sponsor-not-allowed" }, /can't have a sponsor/],
     ["failed-precondition", { reason: "team-invite-only-required" }, /have to be invite only/],

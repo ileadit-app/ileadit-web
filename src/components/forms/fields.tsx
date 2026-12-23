@@ -89,12 +89,15 @@ export function NumberField({
   min,
   max,
   step = 1,
+  describedBy,
 }: BaseFieldProps & {
   value: string;
   onChange: (value: string) => void;
   min?: number;
   max?: number;
   step?: number;
+  /** Id of help text elsewhere on the page, read out after any error. */
+  describedBy?: string;
 }) {
   const id = useId();
   const errorId = `${id}-error`;
@@ -116,7 +119,7 @@ export function NumberField({
         step={step}
         required={required}
         aria-invalid={error ? "true" : undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={[error ? errorId : null, describedBy].filter(Boolean).join(" ") || undefined}
         className={`mt-1.5 ${INPUT_CLASS} ${error ? "border-destructive" : ""}`}
       />
       {error ? (
