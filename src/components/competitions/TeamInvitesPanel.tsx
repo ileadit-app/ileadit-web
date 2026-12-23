@@ -81,10 +81,13 @@ function SmallTeamNote({ competition, team }: { competition: TeamCompetition; te
     <p className="mt-2 flex items-start gap-2 text-sm text-foreground">
       <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
-        <span className="font-bold">Team under {warnBelow}.</span>{" "}
-        {minSize !== null && joined < minSize
-          ? `It isn't ranked, because the smallest team size is ${minSize}.`
-          : "It can still play and be ranked."}
+        <span className="font-bold">Team under {warnBelow}.</span>
+        {/* With no smallest size to compare against, whether it is ranked is unknown. */}
+        {minSize === null
+          ? null
+          : joined < minSize
+            ? ` It isn't ranked, because the smallest team size is ${minSize}.`
+            : " It can still play and be ranked."}
       </span>
     </p>
   );

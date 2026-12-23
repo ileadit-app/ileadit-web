@@ -1,6 +1,5 @@
 import type { FunctionsError } from "firebase/functions";
 import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "./competitionScheduleRules";
-import { TEAM_SIZE_HIGHEST, TEAM_SIZE_LOWEST } from "./teams";
 
 /** Shown for any engine `invalid-argument` refusal that cannot be confidently
  * tied to the start time or the length. Never a raw Firebase code or message. */
@@ -91,6 +90,16 @@ function invalidArgumentFailureMessage(failure: CreateCompetitionFailure): strin
   return ENGINE_INVALID_ARGUMENT_FALLBACK_MESSAGE;
 }
 
+/** Names no numbers: the engine's bounds are configurable, so ours may differ. */
+const BAD_TEAM_SIZE_MESSAGE =
+  "Check the team sizes: the smallest can't be more than the biggest, and both must be in the allowed range.";
+/** Next to each size field. The refusal doesn't say which of the two is wrong. */
+export const TEAM_SIZE_REFUSED_FIELD_MESSAGE = "Check this team size.";
+
+export function isTeamSizeRefusal(failure: CreateCompetitionFailure): boolean {
+  return failure.reason === "bad-team-size";
+}
+
 const NAME_NOT_ALLOWED_MESSAGE = "That text is not allowed. Try different wording.";
 export const TEAM_NAME_NOT_ALLOWED_MESSAGE = "That team name is not allowed. Try a different one.";
 
@@ -111,7 +120,7 @@ function namedReasonMessage(failure: CreateCompetitionFailure): string | null {
     case "too-many-teams":
       return "That's too many teams. Remove some and try again.";
     case "bad-team-size":
-      return `Check the team sizes. Use whole numbers from ${TEAM_SIZE_LOWEST} to ${TEAM_SIZE_HIGHEST}, with the smallest team no bigger than the biggest.`;
+      return BAD_TEAM_SIZE_MESSAGE;
     case "team-prize-not-allowed":
       return "Team competitions can't have a prize.";
     case "team-sponsor-not-allowed":

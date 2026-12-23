@@ -16,7 +16,9 @@ import {
 import { SPONSOR_NAME_MAX_LENGTH, createCompetition, validateSponsorName } from "@/lib/createCompetition";
 import {
   TEAM_NAME_NOT_ALLOWED_MESSAGE,
+  TEAM_SIZE_REFUSED_FIELD_MESSAGE,
   createCompetitionFailureMessage,
+  isTeamSizeRefusal,
   refusedTeamNameIndex,
 } from "@/lib/createCompetitionErrors";
 import {
@@ -28,6 +30,7 @@ import {
   toTeamInputs,
   validateTeamDrafts,
   validateTeamSizes,
+  type TeamSizeErrors,
   type TeamDraft,
 } from "@/lib/teams";
 import { CompetitionFormatField, TeamSizeFields, TeamsEditor, type CompetitionFormat } from "./TeamsEditor";
@@ -163,6 +166,8 @@ export function CreateCompetitionForm() {
   const [showTeamErrors, setShowTeamErrors] = useState(false);
   /** A name the engine's word filter refused: shown until that name changes. */
   const [refusedTeam, setRefusedTeam] = useState<{ key: number; name: string } | null>(null);
+  /** The pair of sizes the engine refused: shown on both until either changes. */
+  const [refusedSizes, setRefusedSizes] = useState<{ min: string; max: string } | null>(null);
   const isTeamCompetition = isTeamsEnabled() && format === "teams";
 
   // The engine refuses a team competition that has a sponsor or isn't invite
@@ -177,6 +182,12 @@ export function CreateCompetitionForm() {
   const teamErrors: Record<number, string> = showTeamErrors ? validateTeamDrafts(teamDrafts) : {};
   if (refusedTeam && teamDrafts.some((d) => d.key === refusedTeam.key && d.name === refusedTeam.name)) {
     teamErrors[refusedTeam.key] ??= TEAM_NAME_NOT_ALLOWED_MESSAGE;
+  }
+
+  const teamSizeErrors: TeamSizeErrors = showTeamErrors ? validateTeamSizes(minTeamSize, maxTeamSize) : {};
+  if (refusedSizes && refusedSizes.min === minTeamSize && refusedSizes.max === maxTeamSize) {
+    teamSizeErrors.min ??= TEAM_SIZE_REFUSED_FIELD_MESSAGE;
+    teamSizeErrors.max ??= TEAM_SIZE_REFUSED_FIELD_MESSAGE;
   }
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -312,6 +323,7 @@ export function CreateCompetitionForm() {
       const refusedIndex = refusedTeamNameIndex(outcome.failure);
       const refused = refusedIndex === null ? undefined : teamDrafts[refusedIndex];
       if (refused) setRefusedTeam({ key: refused.key, name: refused.name });
+      if (isTeamSizeRefusal(outcome.failure)) setRefusedSizes({ min: minTeamSize, max: maxTeamSize });
       setPageError(createCompetitionFailureMessage(outcome.failure));
       return;
     }
@@ -356,7 +368,7 @@ export function CreateCompetitionForm() {
               max={maxTeamSize}
               onMinChange={setMinTeamSize}
               onMaxChange={setMaxTeamSize}
-              errors={showTeamErrors ? validateTeamSizes(minTeamSize, maxTeamSize) : {}}
+              errors={teamSizeErrors}
               disabled={submitting}
             />
             <TeamsEditor

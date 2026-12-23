@@ -339,9 +339,11 @@ async function refusedSizes(browser) {
   await fillTeams(page);
   await page.getByLabel(/^Team 2 name/).fill("Operations");
   await page.getByRole("button", { name: "Create competition" }).click();
-  await page.getByText(/^Check the team sizes\./).waitFor();
+  await page.getByText(/^Check the team sizes:/).waitFor();
   check("bad-size@390: says what to change, in plain words",
     (await page.getByText(/engine text|bad-team-size/).count()) === 0);
+  check("bad-size@390: marks both size fields",
+    (await page.locator('input[type="number"][aria-invalid="true"]').count()) === 2);
   await context.close();
 }
 

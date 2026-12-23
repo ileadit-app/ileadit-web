@@ -107,7 +107,7 @@ describe("team sizes", () => {
   it.each([["5", "10"], ["3", "50"], ["7", "7"]])("accepts %s to %s", (min, max) => {
     expect(validateTeamSizes(min, max)).toEqual({});
   });
-  it.each(["", " ", "2", "51", "5.5", "-5", "abc"])("refuses %j in either field", (value) => {
+  it.each(["", " ", "2", "51", "5.5", "-5", "abc", "1e1", "0x10", "5.0", "+5", " 5"])("refuses %j in either field", (value) => {
     expect(validateTeamSizes(value, "50")).toEqual({ min: "Enter a whole number from 3 to 50." });
     expect(validateTeamSizes("3", value)).toEqual({ max: "Enter a whole number from 3 to 50." });
   });

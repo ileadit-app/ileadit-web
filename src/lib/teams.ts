@@ -131,7 +131,8 @@ export interface TeamSizeErrors {
 export function validateTeamSizes(min: string, max: string): TeamSizeErrors {
   const inBounds = (value: string) => {
     const size = Number(value);
-    return Number.isInteger(size) && size >= TEAM_SIZE_LOWEST && size <= TEAM_SIZE_HIGHEST;
+    // Digits only: `Number` alone also takes "1e1", "0x10" and "5.0".
+    return /^\d+$/.test(value) && size >= TEAM_SIZE_LOWEST && size <= TEAM_SIZE_HIGHEST;
   };
   const outOfBounds = `Enter a whole number from ${TEAM_SIZE_LOWEST} to ${TEAM_SIZE_HIGHEST}.`;
   const errors: TeamSizeErrors = {};

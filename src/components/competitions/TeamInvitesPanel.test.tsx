@@ -241,6 +241,12 @@ describe("TeamInvitesPanel", () => {
     );
     expect(row("t1").getByText(/isn't ranked, because the smallest team size is 5/)).toBeInTheDocument();
 
+    rerender(
+      <TeamInvitesPanel competition={{ ...running, teamRules: { minSize: null, maxSize: null, warnBelow: 5 } }} />,
+    );
+    expect(row("t1").getByText("Team under 5.")).toBeInTheDocument();
+    expect(row("t1").queryByText(/ranked/)).toBeNull();
+
     rerender(<TeamInvitesPanel competition={{ ...running, status: "finished" }} />);
     expect(screen.queryByText(/Team under/)).toBeNull();
   });

@@ -87,15 +87,16 @@ export function TeamSizeFields({
   disabled?: boolean;
 }) {
   const valid = Object.keys(validateTeamSizes(min, max)).length === 0;
-  const limits = { min: TEAM_SIZE_LOWEST, max: TEAM_SIZE_HIGHEST, disabled, required: true };
+  const helpId = useId();
+  const shared = { min: TEAM_SIZE_LOWEST, max: TEAM_SIZE_HIGHEST, disabled, required: true, describedBy: helpId };
   return (
     <fieldset className="min-w-0 space-y-4 rounded-2xl border border-border p-4" disabled={disabled}>
       <legend className="px-1 text-sm font-semibold text-foreground">Team size</legend>
       <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
-        <NumberField label="Smallest team" value={min} onChange={onMinChange} error={errors.min} {...limits} />
-        <NumberField label="Biggest team" value={max} onChange={onMaxChange} error={errors.max} {...limits} />
+        <NumberField label="Smallest team" value={min} onChange={onMinChange} error={errors.min} {...shared} />
+        <NumberField label="Biggest team" value={max} onChange={onMaxChange} error={errors.max} {...shared} />
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p id={helpId} className="text-xs text-muted-foreground">
         {valid ? `Teams are ${teamSizeRange(Number(min), Number(max))} players. ` : null}
         A team below the smallest size isn&apos;t ranked. A team at the biggest size is full.
       </p>
