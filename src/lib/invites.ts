@@ -325,6 +325,9 @@ export interface InvitePreviewAvailable {
   teams?: unknown;
   /** Set when the link is for one team of a team competition. */
   teamId?: unknown;
+  /** Team competitions only: `true` after day 1, when an invite still works but
+   * the player joins with no team. Read it through `isTeamJoinsClosed`. */
+  teamJoinsClosed?: unknown;
 }
 
 /**

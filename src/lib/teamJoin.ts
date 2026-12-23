@@ -23,11 +23,20 @@ export type InviteTeams =
   | { kind: "pick"; teams: JoinableTeam[] };
 
 /**
+ * After day 1 an invite to a team competition still works, but the player joins
+ * without a team (WEB-TEAMS-LATE-INVITE). Always false with the flag off.
+ */
+export function isTeamJoinsClosed(preview: InvitePreviewAvailable): boolean {
+  return isTeamsEnabled() && preview.teamJoinsClosed === true;
+}
+
+/**
  * What an invite preview says about teams. `null` means "behave exactly as for
- * an individual competition", which is always the answer with the flag off.
+ * an individual competition", which is always the answer with the flag off and
+ * once teams are closed to new players.
  */
 export function readInviteTeams(preview: InvitePreviewAvailable): InviteTeams | null {
-  if (!isTeamsEnabled()) return null;
+  if (!isTeamsEnabled() || isTeamJoinsClosed(preview)) return null;
   const extras = new Map<string, Record<string, unknown>>();
   if (Array.isArray(preview.teams)) {
     for (const item of preview.teams as unknown[]) {

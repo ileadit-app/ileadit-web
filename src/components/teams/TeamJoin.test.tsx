@@ -84,7 +84,10 @@ beforeEach(() => {
     return {
       data: {
         competitionId: "c1", dayNumber: null, joined: !actualTeam, alreadyMember: !!actualTeam,
-        teamId: actualTeam ?? data.teamId ?? "t1",
+        // A late joiner has no team, so the engine names none.
+        ...("teamJoinsClosed" in preview && preview.teamJoinsClosed === true
+          ? {}
+          : { teamId: actualTeam ?? data.teamId ?? "t1" }),
       },
     };
   });
@@ -266,6 +269,72 @@ describe("an invite for one team", () => {
     expect(await screen.findByTestId("invite-team-note")).toHaveTextContent("You're joining Sales");
     expect(screen.queryByText(/join on any day/)).toBeNull();
     expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
+  });
+});
+
+describe("an invite after teams have locked", () => {
+  const NOTE = "Teams are locked now, so you'll play for yourself in this competition.";
+  const late = { status: "active", dayNumber: 3 };
+
+  // The engine may still list the teams, or name the invite's own one.
+  it.each([
+    ["no teams", {}],
+    ["teams", { teams: [SALES, OPS] }],
+    ["the invite's own team", { teams: [SALES, OPS], teamId: "t1" }],
+  ])("with %s in the preview: says so and joins with no team", async (_, extra) => {
+    preview = { ...late, ...extra, teamJoinsClosed: true };
+    renderCode();
+    expect(await screen.findByText(NOTE)).toHaveAttribute("role", "status");
+    expect(screen.getByText(/earlier days count as 0/)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByText(/You're joining Sales|Pick your team/)).toBeNull();
+    fireEvent.click(button("Join competition"));
+    expect(await screen.findByText(/good luck out there/)).toBeInTheDocument();
+    expect(screen.queryByText(/You're on/)).toBeNull();
+    expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]);
+  });
+
+  it.each([[false], [undefined]])("teamJoinsClosed %s keeps the picker", async (teamJoinsClosed) => {
+    preview = { teams: [SALES, OPS], teamJoinsClosed };
+    renderCode();
+    expect(await screen.findByRole("heading", { name: "Pick your team" })).toBeInTheDocument();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("shows no note with the flag off", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
+    preview = { ...late, teams: [SALES], teamJoinsClosed: true };
+    renderCode();
+    fireEvent.click(await screen.findByRole("button", { name: "Join competition" }));
+    await waitFor(() => expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]));
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  describe.each([
+    ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"],
+    ["Android", "Mozilla/5.0 (Linux; Android 14; Pixel 8)"],
+    ["desktop", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"],
+  ])("signed out on %s", (_, userAgent) => {
+    beforeEach(() => {
+      user.value = { status: "signed-out", user: null };
+      preview = { ...late, teams: [SALES], teamId: "t1", teamJoinsClosed: true };
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("shows the same note beside the store badges", async () => {
+      renderCode();
+      expect(await screen.findByTestId("invite-team-note")).toHaveTextContent(NOTE);
+      expect(screen.queryByText(/You're joining|Join before the end of day 1/)).toBeNull();
+      expect(screen.getByText(/You can join on any day/)).toBeInTheDocument();
+    });
+
+    it("shows no note with the flag off", async () => {
+      vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
+      renderCode();
+      expect(await screen.findByText(/You can join on any day/)).toBeInTheDocument();
+      expect(screen.queryByTestId("invite-team-note")).toBeNull();
+    });
   });
 });
 

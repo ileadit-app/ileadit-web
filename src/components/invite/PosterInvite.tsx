@@ -190,7 +190,7 @@ function ScanNote({
   className,
 }: {
   shop: boolean;
-  /** Team competitions close to new players after day 1, so "any day" is wrong. */
+  /** A team can only be joined up to day 1, so "any day" is wrong until then. */
   teams: boolean;
   className: string;
 }) {
@@ -232,7 +232,7 @@ export function PosterSignedOut({
       </header>
 
       <InviteShopCard preview={preview} shop={shop} />
-      {teams ? <InviteTeamNote teams={teams} /> : null}
+      <InviteTeamNote preview={preview} />
 
       <div className="flex flex-col gap-3">
         <PlatformStoreArea platform={platform} inviteCode={publicCode} />
@@ -278,11 +278,9 @@ function DesktopInvite({
           <div className="max-w-[440px]">
             <InviteShopCard preview={preview} shop={shop} />
           </div>
-          {teams ? (
-            <div className="max-w-[440px]">
-              <InviteTeamNote teams={teams} />
-            </div>
-          ) : null}
+          <div className="max-w-[440px] empty:hidden">
+            <InviteTeamNote preview={preview} />
+          </div>
           <div className="max-w-[520px]">
             <StepsStrip shop={Boolean(shop)} />
           </div>

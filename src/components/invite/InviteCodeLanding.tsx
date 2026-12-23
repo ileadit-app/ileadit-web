@@ -18,9 +18,9 @@ import {
   normalizeInviteCodeInput,
   type InvitePreviewAvailable,
 } from "@/lib/invites";
-import { findJoinedTeam, readInviteTeams, type JoinableTeam } from "@/lib/teamJoin";
+import { findJoinedTeam, isTeamJoinsClosed, readInviteTeams, type JoinableTeam } from "@/lib/teamJoin";
 import { StoreButtons } from "@/components/StoreButtons";
-import { TeamJoin, type JoinTeam } from "@/components/teams/TeamJoin";
+import { TeamJoin, TeamsLockedNotice, type JoinTeam } from "@/components/teams/TeamJoin";
 import { PosterSignedOut, ShopRoundLine } from "./PosterInvite";
 import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
@@ -448,7 +448,8 @@ function JoinInviteCode({
   const [joinedTeam, setJoinedTeam] = useState<JoinableTeam | null>(null);
 
   const inviteTeams = readInviteTeams(preview);
-  // Team competitions take nobody after day 1, so there are no missed days.
+  // Null once teams lock: a late joiner plays alone and has missed days. Anyone
+  // still able to join a team is in time for day 1, so has missed none.
   const showMidCompetitionNote =
     inviteTeams === null && preview.status === "active" && preview.dayNumber !== null;
 
@@ -517,6 +518,7 @@ function JoinInviteCode({
           starts fresh from today.
         </p>
       ) : null}
+      {isTeamJoinsClosed(preview) ? <TeamsLockedNotice /> : null}
       {inviteTeams ? (
         <TeamJoin teams={inviteTeams} onJoin={handleTeamJoin} />
       ) : (
