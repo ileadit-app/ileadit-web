@@ -173,7 +173,8 @@ async function open(browser, width, { preview = PREVIEW, refuse, userAgent } = {
     if (name === "acceptInvite" || name === "joinCompetition") {
       // A late joiner has no team, so the engine names none.
       const teamId = preview.teamJoinsClosed ? undefined : (data.teamId ?? preview.teamId);
-      return json(route, { result: { competitionId: CID, dayNumber: preview.dayNumber, teamId } });
+      const dayNumber = preview.teamJoinsClosed ? preview.dayNumber : null;
+      return json(route, { result: { competitionId: CID, dayNumber, teamId } });
     }
     return json(route, { result: {} });
   });
@@ -415,12 +416,15 @@ async function signedOut(browser, width) {
   }
 }
 
+/** What the engine sends after day 1: `teamJoinsClosed`, with no `teams` and no `teamId`. */
+const { teams: _teams, ...NO_TEAMS } = PREVIEW;
+const LATE_PREVIEW = { ...NO_TEAMS, status: "active", dayNumber: 3, teamJoinsClosed: true };
+
 /** After day 1 an invite still works, but the player joins with no team. */
 async function lateInvite(browser, width) {
   const tag = `late-invite@${width}`;
   const note = "Teams are locked now, so you'll play for yourself in this competition.";
-  // The link's own team is still in the preview, to prove the page ignores it.
-  const preview = { ...PREVIEW, status: "active", dayNumber: 3, teamId: "t1", teamJoinsClosed: true };
+  const preview = LATE_PREVIEW;
   const { context, page, calls, csp } = await open(browser, width, { preview });
   await signIn(page, `/invite/${CODE}`);
   await page.getByText(note).waitFor();
@@ -462,9 +466,7 @@ async function flagOff(browser) {
   check("flag off: signed out shows no team", (await out.page.getByTestId("invite-team-note").count()) === 0);
   await out.context.close();
 
-  const late = await open(browser, 390, {
-    preview: { ...PREVIEW, status: "active", dayNumber: 3, teamJoinsClosed: true },
-  });
+  const late = await open(browser, 390, { preview: LATE_PREVIEW });
   await signIn(late.page, `/invite/${CODE}`);
   await button(late.page, "Join competition").waitFor();
   check("flag off: a late invite says nothing about teams", (await late.page.getByText(/Teams are locked/).count()) === 0);

@@ -276,11 +276,11 @@ describe("an invite after teams have locked", () => {
   const NOTE = "Teams are locked now, so you'll play for yourself in this competition.";
   const late = { status: "active", dayNumber: 3 };
 
-  // The engine may still list the teams, or name the invite's own one.
+  // The engine sends neither `teams` nor `teamId` after day 1. If one ever came
+  // through, the page must still ignore it.
   it.each([
-    ["no teams", {}],
-    ["teams", { teams: [SALES, OPS] }],
-    ["the invite's own team", { teams: [SALES, OPS], teamId: "t1" }],
+    ["no teams or team", {}],
+    ["a stray team", { teams: [SALES, OPS], teamId: "t1" }],
   ])("with %s in the preview: says so and joins with no team", async (_, extra) => {
     preview = { ...late, ...extra, teamJoinsClosed: true };
     renderCode();
@@ -294,6 +294,13 @@ describe("an invite after teams have locked", () => {
     expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]);
   });
 
+  it("says nothing about teams in an individual competition", async () => {
+    preview = { ...late };
+    renderCode();
+    expect(await screen.findByRole("button", { name: "Join competition" })).toBeEnabled();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
   it.each([[false], [undefined]])("teamJoinsClosed %s keeps the picker", async (teamJoinsClosed) => {
     preview = { teams: [SALES, OPS], teamJoinsClosed };
     renderCode();
@@ -303,7 +310,7 @@ describe("an invite after teams have locked", () => {
 
   it("shows no note with the flag off", async () => {
     vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
-    preview = { ...late, teams: [SALES], teamJoinsClosed: true };
+    preview = { ...late, teamJoinsClosed: true };
     renderCode();
     fireEvent.click(await screen.findByRole("button", { name: "Join competition" }));
     await waitFor(() => expect(joins()).toEqual([["acceptInvite", { code: "K7M4PQX2" }]]));
@@ -317,7 +324,7 @@ describe("an invite after teams have locked", () => {
   ])("signed out on %s", (_, userAgent) => {
     beforeEach(() => {
       user.value = { status: "signed-out", user: null };
-      preview = { ...late, teams: [SALES], teamId: "t1", teamJoinsClosed: true };
+      preview = { ...late, teamJoinsClosed: true };
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
     });
     afterEach(() => vi.restoreAllMocks());
@@ -335,6 +342,27 @@ describe("an invite after teams have locked", () => {
       expect(await screen.findByText(/You can join on any day/)).toBeInTheDocument();
       expect(screen.queryByTestId("invite-team-note")).toBeNull();
     });
+  });
+});
+
+describe("the desktop invite page, signed out", () => {
+  /** The column that holds the note, after the shop card. */
+  const column = () => screen.getByText("You're invited to play").parentElement!;
+
+  it("has no empty box when there is no team note", async () => {
+    user.value = { status: "signed-out", user: null };
+    preview = {};
+    renderCode();
+    await screen.findByText("You're invited to play");
+    expect(screen.queryByTestId("invite-team-note")).toBeNull();
+    expect([...column().children].filter((child) => child.childNodes.length === 0)).toEqual([]);
+  });
+
+  it("keeps the note when there is one", async () => {
+    user.value = { status: "signed-out", user: null };
+    renderCode();
+    const note = await screen.findByTestId("invite-team-note");
+    expect(column()).toContainElement(note);
   });
 });
 

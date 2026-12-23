@@ -24,7 +24,12 @@ export type InviteTeams =
 
 /**
  * After day 1 an invite to a team competition still works, but the player joins
- * without a team (WEB-TEAMS-LATE-INVITE). Always false with the flag off.
+ * without a team (WEB-TEAMS-LATE-INVITE). The engine then sends
+ * `teamJoinsClosed: true` and neither `teams` nor `teamId`, and only ever sends
+ * it for a team competition, so the field is trusted on its own: asking for
+ * teams as well would hide the note from every late joiner. Contract:
+ * `docs/teams/CLIENT-CONTRACT-TEAMS.md` in the engine repo. Always false with
+ * the flag off.
  */
 export function isTeamJoinsClosed(preview: InvitePreviewAvailable): boolean {
   return isTeamsEnabled() && preview.teamJoinsClosed === true;

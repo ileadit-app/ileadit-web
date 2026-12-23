@@ -84,9 +84,10 @@ describe("readInviteTeams", () => {
 });
 
 describe("teamJoinsClosed", () => {
-  const closed = preview({ teams: [sales, ops], teamId: "t1", teamJoinsClosed: true });
+  // What the engine sends after day 1: no `teams` and no `teamId`.
+  const closed = preview({ teamJoinsClosed: true });
 
-  it("leaves no team to choose or join", () => {
+  it("is closed on the field alone, as the engine sends no teams or team", () => {
     expect(isTeamJoinsClosed(closed)).toBe(true);
     expect(readInviteTeams(closed)).toBeNull();
   });
@@ -95,6 +96,16 @@ describe("teamJoinsClosed", () => {
     const open = preview({ teams: [sales, ops], teamJoinsClosed });
     expect(isTeamJoinsClosed(open)).toBe(false);
     expect(readInviteTeams(open)?.kind).toBe("pick");
+  });
+
+  it("leaves no team to choose or join, even if the preview names some", () => {
+    const named = preview({ teams: [sales, ops], teamId: "t1", teamJoinsClosed: true });
+    expect(isTeamJoinsClosed(named)).toBe(true);
+    expect(readInviteTeams(named)).toBeNull();
+  });
+
+  it("is not closed for an individual competition, which never has the field", () => {
+    expect(isTeamJoinsClosed(preview({ status: "active", dayNumber: 3 }))).toBe(false);
   });
 
   it("is ignored with the flag off", () => {
