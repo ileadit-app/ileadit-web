@@ -4,7 +4,7 @@ import { acceptInvite, acceptInviteFailureMessage, type InvitePreviewAvailable }
 import { joinCompetition } from "./joinCompetition";
 import { competitionMembershipFailureMessage } from "./competitionMembershipErrors";
 import { contrastRatio } from "./colorContrast";
-import { readInviteTeams, teamInitials, teamInk, toJoinableTeams } from "./teamJoin";
+import { isTeamJoinsClosed, readInviteTeams, teamInitials, teamInk, toJoinableTeams } from "./teamJoin";
 import { TEAM_SWATCHES } from "./teams";
 
 /** Only the callable boundary is mocked; the wrappers and their mapping are real. */
@@ -80,6 +80,27 @@ describe("readInviteTeams", () => {
     expect(readInviteTeams(preview({}))).toBeNull();
     vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
     expect(readInviteTeams(preview({ teams: [sales], teamId: "t1" }))).toBeNull();
+  });
+});
+
+describe("teamJoinsClosed", () => {
+  const closed = preview({ teams: [sales, ops], teamId: "t1", teamJoinsClosed: true });
+
+  it("leaves no team to choose or join", () => {
+    expect(isTeamJoinsClosed(closed)).toBe(true);
+    expect(readInviteTeams(closed)).toBeNull();
+  });
+
+  it.each([[false], [undefined], ["true"], [1], [null]])("%s is not closed", (teamJoinsClosed) => {
+    const open = preview({ teams: [sales, ops], teamJoinsClosed });
+    expect(isTeamJoinsClosed(open)).toBe(false);
+    expect(readInviteTeams(open)?.kind).toBe("pick");
+  });
+
+  it("is ignored with the flag off", () => {
+    vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
+    expect(isTeamJoinsClosed(closed)).toBe(false);
+    expect(readInviteTeams(closed)).toBeNull();
   });
 });
 

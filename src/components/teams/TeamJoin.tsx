@@ -7,7 +7,13 @@ import {
   TEAM_FULL_MESSAGE,
   type CompetitionMembershipFailureReason,
 } from "@/lib/competitionMembershipErrors";
-import type { InviteTeams, JoinableTeam } from "@/lib/teamJoin";
+import type { InvitePreviewAvailable } from "@/lib/invites";
+import {
+  isTeamJoinsClosed,
+  readInviteTeams,
+  type InviteTeams,
+  type JoinableTeam,
+} from "@/lib/teamJoin";
 import { TeamBadge } from "./TeamBadge";
 
 /**
@@ -55,6 +61,14 @@ function Notice({ children, refusal = false }: { children: string; refusal?: boo
       {children}
     </p>
   );
+}
+
+export const TEAMS_LOCKED_NOTE =
+  "Teams are locked now, so you'll play for yourself in this competition.";
+
+/** Signed in, joining after day 1: said above the ordinary Join button. */
+export function TeamsLockedNotice() {
+  return <Notice>{TEAMS_LOCKED_NOTE}</Notice>;
 }
 
 function TeamPanel({ team }: { team: JoinableTeam }) {
@@ -290,14 +304,21 @@ function TeamPicker({ teams, onJoin }: { teams: readonly JoinableTeam[]; onJoin:
   );
 }
 
-/** The signed-out invite page (navy): shows the team, never joins. */
-export function InviteTeamNote({ teams }: { teams: InviteTeams }) {
+function NavyNote({ children }: { children: string }) {
+  return (
+    <p data-testid="invite-team-note" className="rounded-2xl bg-white/10 p-4 text-center text-[15px] font-bold text-white">
+      {children}
+    </p>
+  );
+}
+
+/** The signed-out invite page (navy): what it says about teams, if anything. Never joins. */
+export function InviteTeamNote({ preview }: { preview: InvitePreviewAvailable }) {
+  if (isTeamJoinsClosed(preview)) return <NavyNote>{TEAMS_LOCKED_NOTE}</NavyNote>;
+  const teams = readInviteTeams(preview);
+  if (!teams) return null;
   if (teams.kind === "pick") {
-    return (
-      <p data-testid="invite-team-note" className="rounded-2xl bg-white/10 p-4 text-center text-[15px] font-bold text-white">
-        This is a team competition. You&apos;ll pick your team when you join.
-      </p>
-    );
+    return <NavyNote>This is a team competition. You&apos;ll pick your team when you join.</NavyNote>;
   }
   return (
     <div data-testid="invite-team-note" className="flex items-center gap-3 rounded-2xl bg-white/10 p-4 text-left text-white">

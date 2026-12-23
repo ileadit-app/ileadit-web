@@ -171,7 +171,9 @@ async function open(browser, width, { preview = PREVIEW, refuse, userAgent } = {
     if (refusal) return json(route, { error: { message: "engine text", ...refusal } }, 400);
     if (name === "previewInvite") return json(route, { result: preview });
     if (name === "acceptInvite" || name === "joinCompetition") {
-      return json(route, { result: { competitionId: CID, dayNumber: null, teamId: data.teamId ?? preview.teamId } });
+      // A late joiner has no team, so the engine names none.
+      const teamId = preview.teamJoinsClosed ? undefined : (data.teamId ?? preview.teamId);
+      return json(route, { result: { competitionId: CID, dayNumber: preview.dayNumber, teamId } });
     }
     return json(route, { result: {} });
   });
@@ -413,6 +415,37 @@ async function signedOut(browser, width) {
   }
 }
 
+/** After day 1 an invite still works, but the player joins with no team. */
+async function lateInvite(browser, width) {
+  const tag = `late-invite@${width}`;
+  const note = "Teams are locked now, so you'll play for yourself in this competition.";
+  // The link's own team is still in the preview, to prove the page ignores it.
+  const preview = { ...PREVIEW, status: "active", dayNumber: 3, teamId: "t1", teamJoinsClosed: true };
+  const { context, page, calls, csp } = await open(browser, width, { preview });
+  await signIn(page, `/invite/${CODE}`);
+  await page.getByText(note).waitFor();
+  check(`${tag}: no picker and no team name`,
+    (await page.getByRole("radio").count()) === 0 && (await page.getByText(/Sales|Pick your team/).count()) === 0);
+  await layout(page, tag, csp);
+  await shoot(page, card(page), `late-invite-${width}`);
+  await button(page, "Join competition").click();
+  await page.getByText(/good luck out there/).waitFor();
+  check(`${tag}: sends no team`, same(called(calls, "acceptInvite"), [{ code: CODE }]));
+  check(`${tag}: claims no team`, (await page.getByText(/You're on/).count()) === 0);
+  await context.close();
+
+  const out = await open(browser, width, { preview, userAgent: width === 390 ? IPHONE : undefined });
+  await out.page.goto(`${BASE}/invite/${CODE}`);
+  await out.page.getByTestId("invite-team-note").waitFor();
+  check(`${tag} signed out: the same note, and no day 1 deadline`,
+    (await out.page.getByTestId("invite-team-note").innerText()) === note &&
+      (await out.page.getByText(/Join before the end of day 1/).count()) === 0);
+  await out.page.waitForTimeout(500); // The QR code draws after the first paint.
+  await layout(out.page, `${tag} signed out`, out.csp);
+  await shoot(out.page, out.page, `late-invite-signed-out-${width}`);
+  await out.context.close();
+}
+
 async function flagOff(browser) {
   const invite = await open(browser, 390, { preview: { ...PREVIEW, teamId: "t1" } });
   await signIn(invite.page, `/invite/${CODE}`);
@@ -428,6 +461,14 @@ async function flagOff(browser) {
   await out.page.getByText(/You can join on any day/).waitFor();
   check("flag off: signed out shows no team", (await out.page.getByTestId("invite-team-note").count()) === 0);
   await out.context.close();
+
+  const late = await open(browser, 390, {
+    preview: { ...PREVIEW, status: "active", dayNumber: 3, teamJoinsClosed: true },
+  });
+  await signIn(late.page, `/invite/${CODE}`);
+  await button(late.page, "Join competition").waitFor();
+  check("flag off: a late invite says nothing about teams", (await late.page.getByText(/Teams are locked/).count()) === 0);
+  await late.context.close();
 
   const portal = await open(browser, 390);
   await signIn(portal.page, `/competitions/${CID}`);
@@ -453,6 +494,7 @@ async function flagOff(browser) {
         await limits(browser, width);
         await shopWithTeam(browser, width);
         await signedOut(browser, width);
+        await lateInvite(browser, width);
       }
     } else {
       await flagOff(browser);
