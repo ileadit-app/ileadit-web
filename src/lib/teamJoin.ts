@@ -24,14 +24,15 @@ export type InviteTeams =
 
 /**
  * After day 1 an invite to a team competition still works, but the player joins
- * without a team (WEB-TEAMS-LATE-INVITE). The preview must also name teams or a
- * team, so an individual competition never says "Teams are locked". Always false
- * with the flag off.
+ * without a team (WEB-TEAMS-LATE-INVITE). The engine then sends
+ * `teamJoinsClosed: true` and neither `teams` nor `teamId`, and only ever sends
+ * it for a team competition, so the field is trusted on its own: asking for
+ * teams as well would hide the note from every late joiner. Contract:
+ * `docs/teams/CLIENT-CONTRACT-TEAMS.md` in the engine repo. Always false with
+ * the flag off.
  */
 export function isTeamJoinsClosed(preview: InvitePreviewAvailable): boolean {
-  if (!isTeamsEnabled() || preview.teamJoinsClosed !== true) return false;
-  const hasTeams = Array.isArray(preview.teams) && preview.teams.length > 0;
-  return hasTeams || (typeof preview.teamId === "string" && preview.teamId !== "");
+  return isTeamsEnabled() && preview.teamJoinsClosed === true;
 }
 
 /**
