@@ -25,6 +25,10 @@ import type { TeamInput } from "./teams";
  * an individual competition. The engine assigns the ids and never lets the list
  * change afterwards.
  *
+ * `minTeamSize` / `maxTeamSize` (WEB-TEAMS-PORTAL-SIZES): optional whole
+ * numbers, 3 to 50 by default. The engine refuses either one without `teams`,
+ * so this wrapper only sends them with a team list.
+ *
  * `sponsorName` (WEB-SPONSOR-NAME, COMP-BRAND-1, 5 Nov 2026) is added to
  * the engine contract in parallel with this change: optional string,
  * trimmed, 1-40 characters, no control characters, and left OUT of the
@@ -128,6 +132,10 @@ export interface CreateCompetitionInput {
   /** Teams in display order. Absent means an individual competition. See
    * `src/lib/teams.ts` for the limits. */
   teams?: TeamInput[];
+  /** A smaller team is not ranked. Only sent with `teams`. */
+  minTeamSize?: number;
+  /** A team this big takes no more players. Only sent with `teams`. */
+  maxTeamSize?: number;
 }
 
 export type CreateCompetitionOutcome =
@@ -161,7 +169,13 @@ export async function createCompetition(input: CreateCompetitionInput): Promise<
       : {}),
     // INVITE-1: the key is left out unless true; absent means public.
     ...(inviteOnly ? { inviteOnly: true } : {}),
-    ...(input.teams ? { teams: input.teams } : {}),
+    ...(input.teams
+      ? {
+          teams: input.teams,
+          ...(input.minTeamSize !== undefined ? { minTeamSize: input.minTeamSize } : {}),
+          ...(input.maxTeamSize !== undefined ? { maxTeamSize: input.maxTeamSize } : {}),
+        }
+      : {}),
     // Deliberately absent: startDate, endDate, status, playerCount,
     // configVersion, finalisedAt, winnerIds — all engine-derived, per this
     // file's header comment. Do not add any of them here.

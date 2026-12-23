@@ -87,11 +87,13 @@ export function NumberField({
   disabled,
   required,
   min,
+  max,
   step = 1,
 }: BaseFieldProps & {
   value: string;
   onChange: (value: string) => void;
   min?: number;
+  max?: number;
   step?: number;
 }) {
   const id = useId();
@@ -110,6 +112,7 @@ export function NumberField({
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         min={min}
+        max={max}
         step={step}
         required={required}
         aria-invalid={error ? "true" : undefined}

@@ -10,8 +10,10 @@ import {
   parseTeams,
   teamCountError,
   teamInviteLabel,
+  teamSizeRange,
   toTeamInputs,
   validateTeamDrafts,
+  validateTeamSizes,
 } from "./teams";
 
 const draft = (key: number, name: string, colour = "#1F7A46") => ({ key, name, colour });
@@ -95,8 +97,28 @@ describe("reading the competition document", () => {
     expect(parseTeamSizes(null)).toEqual({});
   });
   it("reads the size rules", () => {
-    expect(parseTeamSizeRules({ minSize: 3, maxSize: 50 })).toEqual({ minSize: 3, maxSize: 50 });
-    expect(parseTeamSizeRules({ minSize: 0 })).toEqual({ minSize: null, maxSize: null });
+    const rules = { minSize: 3, maxSize: 50, warnBelow: 6 };
+    expect(parseTeamSizeRules(rules)).toEqual(rules);
+    expect(parseTeamSizeRules({ minSize: 0 })).toEqual({ minSize: null, maxSize: null, warnBelow: 5 });
+  });
+});
+
+describe("team sizes", () => {
+  it.each([["5", "10"], ["3", "50"], ["7", "7"]])("accepts %s to %s", (min, max) => {
+    expect(validateTeamSizes(min, max)).toEqual({});
+  });
+  it.each(["", " ", "2", "51", "5.5", "-5", "abc"])("refuses %j in either field", (value) => {
+    expect(validateTeamSizes(value, "50")).toEqual({ min: "Enter a whole number from 3 to 50." });
+    expect(validateTeamSizes("3", value)).toEqual({ max: "Enter a whole number from 3 to 50." });
+  });
+  it("refuses a smallest team above the biggest", () => {
+    expect(validateTeamSizes("11", "10")).toEqual({
+      max: "The biggest team can't be smaller than the smallest team.",
+    });
+  });
+  it("words the range", () => {
+    expect(teamSizeRange(5, 10)).toBe("5 to 10");
+    expect(teamSizeRange(6, 6)).toBe("6");
   });
 });
 

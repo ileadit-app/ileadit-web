@@ -1,5 +1,6 @@
 import type { FunctionsError } from "firebase/functions";
 import { DURATION_OUT_OF_RANGE_MESSAGE, START_TIME_IN_PAST_MESSAGE } from "./competitionScheduleRules";
+import { TEAM_SIZE_HIGHEST, TEAM_SIZE_LOWEST } from "./teams";
 
 /** Shown for any engine `invalid-argument` refusal that cannot be confidently
  * tied to the start time or the length. Never a raw Firebase code or message. */
@@ -109,6 +110,8 @@ function namedReasonMessage(failure: CreateCompetitionFailure): string | null {
       return "Team competitions aren't available yet. Choose Individual to create this competition now.";
     case "too-many-teams":
       return "That's too many teams. Remove some and try again.";
+    case "bad-team-size":
+      return `Check the team sizes. Use whole numbers from ${TEAM_SIZE_LOWEST} to ${TEAM_SIZE_HIGHEST}, with the smallest team no bigger than the biggest.`;
     case "team-prize-not-allowed":
       return "Team competitions can't have a prize.";
     case "name-not-allowed":

@@ -20,14 +20,17 @@ import {
   refusedTeamNameIndex,
 } from "@/lib/createCompetitionErrors";
 import {
+  DEFAULT_MAX_TEAM_SIZE,
+  DEFAULT_MIN_TEAM_SIZE,
   initialTeamDrafts,
   isTeamsEnabled,
   teamCountError,
   toTeamInputs,
   validateTeamDrafts,
+  validateTeamSizes,
   type TeamDraft,
 } from "@/lib/teams";
-import { CompetitionFormatField, TeamsEditor, type CompetitionFormat } from "./TeamsEditor";
+import { CompetitionFormatField, TeamSizeFields, TeamsEditor, type CompetitionFormat } from "./TeamsEditor";
 import {
   DURATION_OUT_OF_RANGE_MESSAGE,
   START_TIME_IN_PAST_MESSAGE,
@@ -151,6 +154,8 @@ export function CreateCompetitionForm() {
   // no choice to make, so this can only ever be "individual".
   const [format, setFormat] = useState<CompetitionFormat>("individual");
   const [teamDrafts, setTeamDrafts] = useState<TeamDraft[]>(initialTeamDrafts);
+  const [minTeamSize, setMinTeamSize] = useState(`${DEFAULT_MIN_TEAM_SIZE}`);
+  const [maxTeamSize, setMaxTeamSize] = useState(`${DEFAULT_MAX_TEAM_SIZE}`);
   const [showTeamErrors, setShowTeamErrors] = useState(false);
   /** A name the engine's word filter refused: shown until that name changes. */
   const [refusedTeam, setRefusedTeam] = useState<{ key: number; name: string } | null>(null);
@@ -246,7 +251,9 @@ export function CreateCompetitionForm() {
     setFieldErrors(errors);
     setShowTeamErrors(isTeamCompetition);
     const teamsAreValid =
-      !isTeamCompetition || Object.keys(validateTeamDrafts(teamDrafts)).length === 0;
+      !isTeamCompetition ||
+      (Object.keys(validateTeamDrafts(teamDrafts)).length === 0 &&
+        Object.keys(validateTeamSizes(minTeamSize, maxTeamSize)).length === 0);
     if (Object.keys(errors).length > 0 || !teamsAreValid) return;
 
     const parts = parseDateTimeLocalValue(startTimeValue);
@@ -278,7 +285,13 @@ export function CreateCompetitionForm() {
       ...(localTown && !inviteOnly
         ? { localToCityId: localTown.cityId, localRadiusKm: radiusFromLabel(localRadiusLabel) }
         : {}),
-      ...(isTeamCompetition ? { teams: toTeamInputs(teamDrafts) } : {}),
+      ...(isTeamCompetition
+        ? {
+            teams: toTeamInputs(teamDrafts),
+            minTeamSize: Number(minTeamSize),
+            maxTeamSize: Number(maxTeamSize),
+          }
+        : {}),
     });
     setSubmitting(false);
 
@@ -323,13 +336,23 @@ export function CreateCompetitionForm() {
           <CompetitionFormatField value={format} onChange={setFormat} disabled={submitting} />
         ) : null}
         {isTeamCompetition ? (
-          <TeamsEditor
-            drafts={teamDrafts}
-            onChange={setTeamDrafts}
-            errors={teamErrors}
-            countError={fieldErrors.teamCount}
-            disabled={submitting}
-          />
+          <>
+            <TeamSizeFields
+              min={minTeamSize}
+              max={maxTeamSize}
+              onMinChange={setMinTeamSize}
+              onMaxChange={setMaxTeamSize}
+              errors={showTeamErrors ? validateTeamSizes(minTeamSize, maxTeamSize) : {}}
+              disabled={submitting}
+            />
+            <TeamsEditor
+              drafts={teamDrafts}
+              onChange={setTeamDrafts}
+              errors={teamErrors}
+              countError={fieldErrors.teamCount}
+              disabled={submitting}
+            />
+          </>
         ) : null}
 
         <div className="grid gap-5 sm:grid-cols-2">
