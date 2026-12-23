@@ -23,6 +23,8 @@ import { useIsCompetitionOrganiser } from "@/lib/useIsCompetitionOrganiser";
 import { InvitePanel } from "./InvitePanel";
 import { TeamInvitesPanel } from "./TeamInvitesPanel";
 import { areTeamsLocked, isTeamsEnabled } from "@/lib/teams";
+import { toJoinableTeams, type JoinableTeam } from "@/lib/teamJoin";
+import { TeamJoin, type JoinTeam } from "@/components/teams/TeamJoin";
 
 /**
  * `/competitions/[id]` — detail + leaderboard (P2.1). ONE route serves both
@@ -175,6 +177,9 @@ function CompetitionDetailContent({ competitionId, uid }: { competitionId: strin
             startDate={competition.startDate}
             timeZone={competition.timeZone}
             membershipState={membershipState}
+            teams={
+              teams ? toJoinableTeams(teams, competition.teamSizes, competition.teamRules) : null
+            }
             // Nobody can join an invite-only competition without a code, so a
             // non-member gets a plain line instead of a Join button that can
             // only fail. The organiser is left unchanged.
@@ -379,6 +384,7 @@ function MembershipCta({
   startDate,
   timeZone,
   membershipState,
+  teams,
   joinNeedsInvite,
 }: {
   competitionId: string;
@@ -387,6 +393,8 @@ function MembershipCta({
   startDate: string | null;
   timeZone: string | null;
   membershipState: ReturnType<typeof useOwnMembership>;
+  /** Team competitions only: a joiner has to choose one of these. */
+  teams: JoinableTeam[] | null;
   joinNeedsInvite: boolean;
 }) {
   const [pending, setPending] = useState<"join" | "leave" | null>(null);
@@ -436,6 +444,19 @@ function MembershipCta({
     }
   }
 
+  const handleTeamJoin: JoinTeam = async (team) => {
+    setActionError(null);
+    const outcome = await joinCompetition(competitionId, team?.id);
+    if (outcome.status === "success") {
+      setOptimisticMember(true);
+      return null;
+    }
+    return {
+      reason: outcome.failure.reason,
+      message: competitionMembershipFailureMessage(outcome.failure, "join"),
+    };
+  };
+
   // Does the actual callable call + state update — shared by both
   // confirmation paths below (plain `window.confirm` for a scheduled leave,
   // the styled `ConfirmDialog` for an active one).
@@ -478,6 +499,8 @@ function MembershipCta({
     <p className="rounded-2xl bg-muted p-4 text-center text-sm text-muted-foreground">
       {INVITE_ONLY_MESSAGE}
     </p>
+  ) : teams ? (
+    <TeamJoin teams={{ kind: "pick", teams }} onJoin={handleTeamJoin} />
   ) : (
     <button
       type="button"

@@ -18,7 +18,9 @@ import {
   normalizeInviteCodeInput,
   type InvitePreviewAvailable,
 } from "@/lib/invites";
+import { findJoinedTeam, readInviteTeams, type JoinableTeam } from "@/lib/teamJoin";
 import { StoreButtons } from "@/components/StoreButtons";
+import { TeamJoin, type JoinTeam } from "@/components/teams/TeamJoin";
 import { PosterSignedOut, ShopRoundLine } from "./PosterInvite";
 import type { ShopRoundInfo } from "@/lib/shopLinks";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
@@ -443,8 +445,12 @@ function JoinInviteCode({
   const [error, setError] = useState<string | null>(null);
   const [dayNumber, setDayNumber] = useState<number | null>(preview.dayNumber);
   const [ageRefused, setAgeRefused] = useState(false);
+  const [joinedTeam, setJoinedTeam] = useState<JoinableTeam | null>(null);
 
-  const showMidCompetitionNote = preview.status === "active" && preview.dayNumber !== null;
+  const inviteTeams = readInviteTeams(preview);
+  // Team competitions take nobody after day 1, so there are no missed days.
+  const showMidCompetitionNote =
+    inviteTeams === null && preview.status === "active" && preview.dayNumber !== null;
 
   if (joined) {
     return (
@@ -452,6 +458,11 @@ function JoinInviteCode({
         <p className="text-sm text-muted-foreground">
           Welcome to {preview.competitionName ?? "the competition"} — good luck out there.
         </p>
+        {joinedTeam ? (
+          <p className="text-base font-bold text-foreground [overflow-wrap:anywhere]">
+            You&apos;re on {joinedTeam.name}.
+          </p>
+        ) : null}
         {showMidCompetitionNote ? (
           <p className="rounded-2xl bg-muted p-3 text-sm text-muted-foreground">
             You joined on day {dayNumber} — the days before you joined count as 0, same as
@@ -480,6 +491,24 @@ function JoinInviteCode({
     }
   }
 
+  const handleTeamJoin: JoinTeam = async (team) => {
+    setAgeRefused(false);
+    // An invite for one team already carries it, so only a choice is sent.
+    const chosenId = inviteTeams?.kind === "pick" ? team?.id : undefined;
+    const outcome = await acceptInvite(code, chosenId);
+    if (outcome.status === "success") {
+      setJoinedTeam(findJoinedTeam(inviteTeams?.teams ?? [], outcome.result.teamId, team));
+      setJoined(true);
+      return null;
+    }
+    const { failure } = outcome;
+    setAgeRefused(failure.kind === "age-not-confirmed");
+    return {
+      reason: failure.kind === "join-refused" ? failure.failure.reason : null,
+      message: acceptInviteFailureMessage(failure, formatInviteCodeSpaced(code)),
+    };
+  };
+
   return (
     <InvitePreviewCard preview={preview} code={code} codeInPanel>
       {showMidCompetitionNote ? (
@@ -488,14 +517,18 @@ function JoinInviteCode({
           starts fresh from today.
         </p>
       ) : null}
-      <button
-        type="button"
-        onClick={() => void handleJoin()}
-        disabled={pending}
-        className={ageRefused ? SECONDARY_CTA_CLASSES : CTA_CLASSES}
-      >
-        {pending ? "Joining…" : "Join competition"}
-      </button>
+      {inviteTeams ? (
+        <TeamJoin teams={inviteTeams} onJoin={handleTeamJoin} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => void handleJoin()}
+          disabled={pending}
+          className={ageRefused ? SECONDARY_CTA_CLASSES : CTA_CLASSES}
+        >
+          {pending ? "Joining…" : "Join competition"}
+        </button>
+      )}
       {error ? (
         <p className="text-sm text-coral-text" role="alert">
           {error}

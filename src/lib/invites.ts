@@ -5,6 +5,8 @@ import { getFunctionsClient } from "./functions";
 import type { CompetitionStatus } from "./competitionDetail";
 import type { ShopRoundInfo } from "./shopLinks";
 import {
+  readCapacityReason,
+  readTeamJoinReason,
   toCompetitionMembershipFailure,
   competitionMembershipFailureMessage,
   type CompetitionMembershipFailure,
@@ -318,6 +320,9 @@ export interface InvitePreviewAvailable {
    */
   shop?: unknown;
   inviteCode?: unknown;
+  /** Team competitions only: `[{ id, name, colour, members, full }]`. Read it
+   * through `readInviteTeams`, never directly. */
+  teams?: unknown;
   /** Set when the link is for one team of a team competition. */
   teamId?: unknown;
 }
@@ -410,6 +415,8 @@ export interface AcceptInviteResult {
   joined: boolean;
   alreadyMember: boolean;
   dayNumber: number | null;
+  /** Team competitions only: the team the player is in. */
+  teamId?: string;
 }
 
 /**
@@ -457,13 +464,20 @@ const JOIN_REFUSAL_MESSAGE_SUBSTRINGS = [
   "game config is not seeded",
 ];
 
-export async function acceptInvite(code: string): Promise<AcceptInviteOutcome> {
-  const callable = httpsCallable<{ code: string }, AcceptInviteResult>(
+export async function acceptInvite(
+  code: string,
+  /** The player's chosen team, when the invite names none. Left out when absent. */
+  teamId?: string,
+): Promise<AcceptInviteOutcome> {
+  const callable = httpsCallable<{ code: string; teamId?: string }, AcceptInviteResult>(
     getFunctionsClient(),
     "acceptInvite",
   );
   try {
-    const result = await callable({ code: normalizeInviteCodeInput(code) });
+    const result = await callable({
+      code: normalizeInviteCodeInput(code),
+      ...(teamId ? { teamId } : {}),
+    });
     return { status: "success", result: result.data };
   } catch (error) {
     if (isFunctionsError(error)) {
@@ -471,6 +485,12 @@ export async function acceptInvite(code: string): Promise<AcceptInviteOutcome> {
       if (failure.reason === AGE_NOT_CONFIRMED_REASON) {
         return { status: "failure", failure: { kind: "age-not-confirmed", failure } };
       }
+    }
+    if (readTeamJoinReason(error) || readCapacityReason(error)) {
+      return {
+        status: "failure",
+        failure: { kind: "join-refused", failure: toCompetitionMembershipFailure(error) },
+      };
     }
     if (
       isFunctionsError(error) &&
