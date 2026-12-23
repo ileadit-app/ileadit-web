@@ -220,18 +220,35 @@ async function fillBasics(page) {
   await page.getByLabel(/^starts/i).fill("2099-06-01T09:00");
 }
 
-/** The engine only accepts teams on an invite-only competition. */
 async function fillTeams(page) {
   await page.getByRole("radio", { name: "Teams" }).check();
   await fillBasics(page);
-  await page.getByRole("checkbox", { name: /Invite only/ }).check();
   await page.getByLabel(/^Team 1 name/).fill("Sales");
+}
+
+/** The engine refuses a team competition that has a sponsor or isn't invite only. */
+async function teamRules(page, tag) {
+  const format = (name) => page.getByRole("radio", { name }).check();
+  const inviteOnly = page.getByRole("checkbox", { name: /Invite only/ });
+  const sponsor = page.getByLabel(/^Sponsor name/);
+  await sponsor.fill("Acme Ltd");
+  await format("Teams");
+  check(`${tag}: Teams ticks and locks invite only, and says why`,
+    (await inviteOnly.isChecked()) && (await inviteOnly.isDisabled()) &&
+    (await page.getByText(/^Team competitions are invite only\./).isVisible()));
+  check(`${tag}: Teams removes the sponsor field, and says why`,
+    (await sponsor.count()) === 0 &&
+    (await page.getByText("Team competitions can't have a sponsor.").isVisible()));
+  await format("Individual");
+  check(`${tag}: Individual brings both choices back`,
+    !(await inviteOnly.isChecked()) && (await inviteOnly.isEnabled()) && (await sponsor.inputValue()) === "Acme Ltd");
 }
 
 async function createWithTeams(browser, width) {
   const tag = `create@${width}`;
   const { context, page, calls, csp } = await open(browser, width);
   await signIn(page, "/competitions/new");
+  await teamRules(page, tag);
   await fillTeams(page);
   const smallest = page.getByLabel(/^Smallest team/);
   const biggest = page.getByLabel(/^Biggest team/);
@@ -271,8 +288,8 @@ async function createWithTeams(browser, width) {
   check(`${tag}: sends the teams in order`, JSON.stringify(sent.teams) === JSON.stringify([
     { name: "Sales", colour: "#1F7A46" }, { name: "Operations", colour: "#F8A92F" }, { name: "Design", colour: "#192F5F" },
   ]));
-  check(`${tag}: sends the sizes as numbers, and invite only`,
-    sent.minTeamSize === 4 && sent.maxTeamSize === 12 && sent.inviteOnly === true,
+  check(`${tag}: sends the sizes as numbers, invite only and no sponsor`,
+    sent.minTeamSize === 4 && sent.maxTeamSize === 12 && sent.inviteOnly === true && !("sponsorName" in sent),
     JSON.stringify([sent.minTeamSize, sent.maxTeamSize, sent.inviteOnly]));
   await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
   check(`${tag}: opens the team links next`, true);

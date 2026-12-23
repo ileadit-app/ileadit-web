@@ -114,6 +114,10 @@ function namedReasonMessage(failure: CreateCompetitionFailure): string | null {
       return `Check the team sizes. Use whole numbers from ${TEAM_SIZE_LOWEST} to ${TEAM_SIZE_HIGHEST}, with the smallest team no bigger than the biggest.`;
     case "team-prize-not-allowed":
       return "Team competitions can't have a prize.";
+    case "team-sponsor-not-allowed":
+      return "Team competitions can't have a sponsor.";
+    case "team-invite-only-required":
+      return "Team competitions have to be invite only.";
     case "name-not-allowed":
       return refusedTeamNameIndex(failure) === null ? NAME_NOT_ALLOWED_MESSAGE : TEAM_NAME_NOT_ALLOWED_MESSAGE;
     default:

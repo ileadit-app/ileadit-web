@@ -87,6 +87,10 @@ const INVITE_ONLY_BLOCKS_LOCAL_TEXT = "Invite-only competitions aren't shown to 
 const LOCAL_BLOCKS_INVITE_ONLY_TEXT =
   "Local competitions can't be invite only. Clear the town to change this.";
 
+const TEAMS_INVITE_ONLY_TEXT =
+  "Team competitions are invite only. Only people you send an invite link to can join.";
+const TEAMS_NO_SPONSOR_TEXT = "Team competitions can't have a sponsor.";
+
 const SPONSOR_NAME_HELP_TEXT =
   "Shown in the app as 'Sponsored by …'. Leave blank if there's no sponsor.";
 
@@ -130,12 +134,12 @@ export function CreateCompetitionForm() {
   const [durationDaysValue, setDurationDaysValue] = useState("7");
   const [timeZone, setTimeZone] = useState(() => detectBrowserTimeZone());
   const [description, setDescription] = useState("");
-  const [sponsorName, setSponsorName] = useState("");
-  const [localTown, setLocalTown] = useState<CitySearchResult | null>(null);
-  const [localRadiusLabel, setLocalRadiusLabel] = useState(`${DEFAULT_LOCAL_RADIUS_KM} km`);
+  const [chosenSponsorName, setSponsorName] = useState("");
+  const [chosenLocalTown, setLocalTown] = useState<CitySearchResult | null>(null);
+  const [chosenRadiusLabel, setLocalRadiusLabel] = useState(`${DEFAULT_LOCAL_RADIUS_KM} km`);
   // INVITE-2: mutually exclusive with `localTown`. Ticking clears the town
   // and disables the Local to fields; picking a town disables the tick box.
-  const [inviteOnly, setInviteOnly] = useState(false);
+  const [chosenInviteOnly, setInviteOnly] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [backgroundImageUrl, setBackgroundImageUrl] = useState<string | null>(null);
 
@@ -160,6 +164,15 @@ export function CreateCompetitionForm() {
   /** A name the engine's word filter refused: shown until that name changes. */
   const [refusedTeam, setRefusedTeam] = useState<{ key: number; name: string } | null>(null);
   const isTeamCompetition = isTeamsEnabled() && format === "teams";
+
+  // The engine refuses a team competition that has a sponsor or isn't invite
+  // only. These override the organiser's choices rather than replace them, so
+  // switching back to Individual restores what was there. Everything below
+  // reads these, never the `chosen...` values.
+  const inviteOnly = isTeamCompetition || chosenInviteOnly;
+  const sponsorName = isTeamCompetition ? "" : chosenSponsorName;
+  const localTown = isTeamCompetition ? null : chosenLocalTown;
+  const localRadiusLabel = isTeamCompetition ? `${DEFAULT_LOCAL_RADIUS_KM} km` : chosenRadiusLabel;
 
   const teamErrors: Record<number, string> = showTeamErrors ? validateTeamDrafts(teamDrafts) : {};
   if (refusedTeam && teamDrafts.some((d) => d.key === refusedTeam.key && d.name === refusedTeam.name)) {
@@ -311,8 +324,9 @@ export function CreateCompetitionForm() {
     // INVITE-2: an invite-only competition cannot be joined without a link,
     // so the organiser goes straight to its page, where the invite panel is
     // the first thing shown. Falls back to the dashboard if the callable did
-    // not return an id. A team competition goes there too, for its team links.
-    router.push((inviteOnly || isTeamCompetition) && outcome.competitionId ? `/competitions/${outcome.competitionId}` : "/dashboard");
+    // not return an id. Team competitions are always invite only, so they go
+    // there too, for their team links.
+    router.push(inviteOnly && outcome.competitionId ? `/competitions/${outcome.competitionId}` : "/dashboard");
   }
 
   return (
@@ -396,29 +410,36 @@ export function CreateCompetitionForm() {
           placeholder="What's this competition for?"
         />
 
-        <div>
-          <TextField
-            label="Sponsor name (optional)"
-            value={sponsorName}
-            onChange={setSponsorName}
-            error={fieldErrors.sponsorName}
-            helperText={SPONSOR_NAME_HELP_TEXT}
-            disabled={submitting}
-            placeholder="Acme Ltd"
-          />
-          {/* No `maxLength` on the input on purpose: hard-truncating would
-              make the 40-char limit unreachable and hide a too-long paste
-              instead of telling the admin about it. The count is of the
-              TRIMMED value, which is what the contract measures. */}
-          <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
-            {sponsorName.trim().length}/{SPONSOR_NAME_MAX_LENGTH}
-          </p>
-        </div>
+        {isTeamCompetition ? (
+          <div>
+            <p className="text-sm font-semibold text-foreground">Sponsor name</p>
+            <p className="mt-1 text-xs text-muted-foreground">{TEAMS_NO_SPONSOR_TEXT}</p>
+          </div>
+        ) : (
+          <div>
+            <TextField
+              label="Sponsor name (optional)"
+              value={sponsorName}
+              onChange={setSponsorName}
+              error={fieldErrors.sponsorName}
+              helperText={SPONSOR_NAME_HELP_TEXT}
+              disabled={submitting}
+              placeholder="Acme Ltd"
+            />
+            {/* No `maxLength` on the input on purpose: hard-truncating would
+                make the 40-char limit unreachable and hide a too-long paste
+                instead of telling the admin about it. The count is of the
+                TRIMMED value, which is what the contract measures. */}
+            <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
+              {sponsorName.trim().length}/{SPONSOR_NAME_MAX_LENGTH}
+            </p>
+          </div>
+        )}
 
         <div>
           <ToggleField
             label="Invite only"
-            description={INVITE_ONLY_HELP_TEXT}
+            description={isTeamCompetition ? TEAMS_INVITE_ONLY_TEXT : INVITE_ONLY_HELP_TEXT}
             checked={inviteOnly}
             onChange={(checked) => {
               setInviteOnly(checked);
@@ -427,7 +448,7 @@ export function CreateCompetitionForm() {
                 setLocalRadiusLabel(`${DEFAULT_LOCAL_RADIUS_KM} km`);
               }
             }}
-            disabled={submitting || localTown !== null}
+            disabled={submitting || isTeamCompetition || localTown !== null}
           />
           {localTown ? (
             <p className="mt-1.5 text-xs text-muted-foreground">{LOCAL_BLOCKS_INVITE_ONLY_TEXT}</p>

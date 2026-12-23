@@ -14,6 +14,16 @@ vi.mock("@/lib/functions", () => ({ getFunctionsClient: () => ({}) }));
 const pushMock = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock }) }));
 
+/** The real picker searches through a callable; its own tests cover that. */
+vi.mock("@/components/forms/CityPicker", () => ({
+  CityPicker: ({ value, onChange }: { value: { name: string } | null; onChange: (town: object) => void }) => (
+    <div>
+      <button type="button" onClick={() => onChange({ cityId: "leeds", name: "Leeds" })}>Pick Leeds</button>
+      <span data-testid="town">{value?.name ?? "none"}</span>
+    </div>
+  ),
+}));
+
 vi.setConfig({ testTimeout: 20000 });
 
 beforeEach(() => {
@@ -27,6 +37,8 @@ const nameField = (n: number) => screen.getByLabelText(new RegExp(`^Team ${n} na
 const typeName = (n: number, value: string) => fireEvent.change(nameField(n), { target: { value } });
 const minSize = () => screen.getByLabelText(/^Smallest team/);
 const maxSize = () => screen.getByLabelText(/^Biggest team/);
+const inviteOnly = () => screen.getByRole("checkbox", { name: /^Invite only/ }) as HTMLInputElement;
+const sponsor = () => screen.queryByLabelText(/^Sponsor name/);
 const addButton = () => screen.getByText("Add a team").closest("button")!;
 
 function openTeams() {
@@ -49,6 +61,9 @@ describe("CreateCompetitionForm: teams", () => {
     render(<CreateCompetitionForm />);
     expect(screen.queryByText("Who competes?")).toBeNull();
     expect(screen.queryByLabelText("Teams")).toBeNull();
+    expect(inviteOnly()).toBeEnabled();
+    expect(inviteOnly()).not.toBeChecked();
+    expect(sponsor()).toBeEnabled();
     fireEvent.change(screen.getByLabelText(/competition name/i), { target: { value: "Solo" } });
     fireEvent.change(screen.getByLabelText(/^starts/i), { target: { value: "2099-06-01T09:00" } });
     fireEvent.click(screen.getByLabelText(VISIBILITY_CONFIRM_LABEL));
@@ -88,6 +103,74 @@ describe("CreateCompetitionForm: teams", () => {
     ]);
     expect(createCallable.mock.calls[0][0]).toMatchObject({ minTeamSize: 5, maxTeamSize: 10 });
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/competitions/comp_1"));
+  });
+
+  it("forces invite only and drops the sponsor for teams, with the reasons", async () => {
+    openTeams();
+    fireEvent.click(screen.getByLabelText("Individual"));
+    fireEvent.change(sponsor()!, { target: { value: "Acme Ltd" } });
+    expect(inviteOnly()).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText("Teams"));
+    expect(inviteOnly()).toBeChecked();
+    expect(inviteOnly()).toBeDisabled();
+    expect(screen.getByText(/^Team competitions are invite only\./)).toBeInTheDocument();
+    expect(sponsor()).toBeNull();
+    expect(screen.getByText("Team competitions can't have a sponsor.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(VISIBILITY_CONFIRM_LABEL)).toBeNull();
+    typeName(1, "Sales");
+    typeName(2, "Ops");
+    submit();
+    await waitFor(() => expect(createCallable).toHaveBeenCalledTimes(1));
+    expect(createCallable.mock.calls[0][0].inviteOnly).toBe(true);
+    expect(createCallable.mock.calls[0][0]).not.toHaveProperty("sponsorName");
+  });
+
+  it("ignores a sponsor name that is too long once Teams is chosen", async () => {
+    openTeams();
+    fireEvent.click(screen.getByLabelText("Individual"));
+    fireEvent.change(sponsor()!, { target: { value: "x".repeat(41) } });
+    fireEvent.click(screen.getByLabelText("Teams"));
+    typeName(1, "Sales");
+    typeName(2, "Ops");
+    submit();
+    await waitFor(() => expect(createCallable).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([false, true])("restores the sponsor and invite only (%s) on Individual", async (ticked) => {
+    openTeams();
+    fireEvent.click(screen.getByLabelText("Individual"));
+    fireEvent.change(sponsor()!, { target: { value: "Acme Ltd" } });
+    if (ticked) fireEvent.click(inviteOnly());
+    fireEvent.click(screen.getByLabelText("Teams"));
+    fireEvent.click(screen.getByLabelText("Individual"));
+    expect(sponsor()).toHaveValue("Acme Ltd");
+    expect(inviteOnly().checked).toBe(ticked);
+    expect(inviteOnly()).toBeEnabled();
+    submit();
+    await waitFor(() => expect(createCallable).toHaveBeenCalledTimes(1));
+    const sent = createCallable.mock.calls[0][0];
+    expect(sent.sponsorName).toBe("Acme Ltd");
+    expect("inviteOnly" in sent).toBe(ticked);
+  });
+
+  it("drops a chosen town for teams and restores it with its distance", async () => {
+    openTeams();
+    fireEvent.click(screen.getByLabelText("Individual"));
+    fireEvent.click(screen.getByText("Pick Leeds"));
+    fireEvent.change(screen.getByLabelText("Distance"), { target: { value: "40 km" } });
+    fireEvent.click(screen.getByLabelText("Teams"));
+    expect(screen.getByTestId("town")).toHaveTextContent("none");
+    expect(inviteOnly()).toBeChecked();
+    typeName(1, "Sales");
+    typeName(2, "Ops");
+    submit();
+    await waitFor(() => expect(createCallable).toHaveBeenCalledTimes(1));
+    expect(createCallable.mock.calls[0][0]).not.toHaveProperty("localToCityId");
+    expect(createCallable.mock.calls[0][0]).not.toHaveProperty("localRadiusKm");
+    await waitFor(() => expect(screen.getByLabelText("Individual")).toBeEnabled());
+    fireEvent.click(screen.getByLabelText("Individual"));
+    expect(screen.getByTestId("town")).toHaveTextContent("Leeds");
+    expect(screen.getByLabelText("Distance")).toHaveValue("40 km");
   });
 
   it("sends no teams after switching back to Individual", async () => {
@@ -167,6 +250,8 @@ describe("CreateCompetitionForm: teams", () => {
     ["invalid-argument", { reason: "too-many-teams", max: 20 }, /too many teams/],
     ["invalid-argument", { reason: "bad-team-size" }, /whole numbers from 3 to 50/],
     ["failed-precondition", { reason: "team-prize-not-allowed" }, /can't have a prize/],
+    ["failed-precondition", { reason: "team-sponsor-not-allowed" }, /can't have a sponsor/],
+    ["failed-precondition", { reason: "team-invite-only-required" }, /have to be invite only/],
     ["invalid-argument", { reason: "name-not-allowed", field: "name" }, /that text is not allowed/i],
   ])("explains a %s %o refusal without engine wording", async (code, details, copy) => {
     openTeams();
@@ -176,7 +261,7 @@ describe("CreateCompetitionForm: teams", () => {
     submit();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(copy);
-    expect(alert.textContent).not.toMatch(/functions\/|starts in days|teams-disabled|bad-team-size|name-not-allowed/);
+    expect(alert.textContent).not.toMatch(/functions\/|starts in days|teams-disabled|bad-team-size|sponsor-not-allowed|invite-only-required|name-not-allowed/);
     expect(pushMock).not.toHaveBeenCalled();
   });
 
