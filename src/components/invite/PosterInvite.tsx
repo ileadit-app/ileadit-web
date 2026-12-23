@@ -12,7 +12,7 @@ import {
 } from "@/lib/invites";
 import { usePlatform, type Platform } from "@/lib/platform";
 import type { ShopRoundInfo } from "@/lib/shopLinks";
-import { readInviteTeams } from "@/lib/teamJoin";
+import { isTeamJoinsClosed, readInviteTeams } from "@/lib/teamJoin";
 import { InviteTeamNote } from "@/components/teams/TeamJoin";
 import { APP_STORE_URL, PLAY_STORE_URL, storeAvailabilityCopy } from "@/lib/storeLinks";
 import { AppStoreBadge, GooglePlayBadge } from "./StoreBadges";
@@ -278,9 +278,11 @@ function DesktopInvite({
           <div className="max-w-[440px]">
             <InviteShopCard preview={preview} shop={shop} />
           </div>
-          <div className="max-w-[440px] empty:hidden">
-            <InviteTeamNote preview={preview} />
-          </div>
+          {teams !== null || isTeamJoinsClosed(preview) ? (
+            <div className="max-w-[440px]">
+              <InviteTeamNote preview={preview} />
+            </div>
+          ) : null}
           <div className="max-w-[520px]">
             <StepsStrip shop={Boolean(shop)} />
           </div>

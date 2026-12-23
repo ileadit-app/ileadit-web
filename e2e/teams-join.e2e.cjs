@@ -173,7 +173,8 @@ async function open(browser, width, { preview = PREVIEW, refuse, userAgent } = {
     if (name === "acceptInvite" || name === "joinCompetition") {
       // A late joiner has no team, so the engine names none.
       const teamId = preview.teamJoinsClosed ? undefined : (data.teamId ?? preview.teamId);
-      return json(route, { result: { competitionId: CID, dayNumber: preview.dayNumber, teamId } });
+      const dayNumber = preview.teamJoinsClosed ? preview.dayNumber : null;
+      return json(route, { result: { competitionId: CID, dayNumber, teamId } });
     }
     return json(route, { result: {} });
   });

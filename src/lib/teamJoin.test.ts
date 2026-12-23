@@ -97,6 +97,20 @@ describe("teamJoinsClosed", () => {
     expect(readInviteTeams(open)?.kind).toBe("pick");
   });
 
+  it.each([
+    ["teams", { teams: [sales, ops] }],
+    ["a team", { teamId: "t1" }],
+  ])("is closed when the preview names only %s", (_, extra) => {
+    expect(isTeamJoinsClosed(preview({ ...extra, teamJoinsClosed: true }))).toBe(true);
+  });
+
+  it.each([[{}], [{ teams: [] }], [{ teams: null, teamId: null }], [{ teamId: "" }]])(
+    "is never closed for an individual competition: %j",
+    (extra) => {
+      expect(isTeamJoinsClosed(preview({ ...extra, teamJoinsClosed: true }))).toBe(false);
+    },
+  );
+
   it("is ignored with the flag off", () => {
     vi.stubEnv("NEXT_PUBLIC_TEAMS_ENABLED", "");
     expect(isTeamJoinsClosed(closed)).toBe(false);
