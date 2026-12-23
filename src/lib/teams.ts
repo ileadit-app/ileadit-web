@@ -18,9 +18,15 @@ export const MIN_TEAMS = 2;
 export const MAX_TEAMS = 20;
 export const TEAM_NAME_MAX_LENGTH = 30;
 
-/** Read-only: organisers cannot change the engine's team size rules in v1. */
-export const TEAM_LIMITS_TEXT =
-  "A team needs at least 3 players to be ranked, and can have up to 50.";
+/** The engine's default bounds for `minTeamSize` and `maxTeamSize`. They are
+ * configurable there, so its `bad-team-size` refusal still has to be handled. */
+export const TEAM_SIZE_LOWEST = 3;
+export const TEAM_SIZE_HIGHEST = 50;
+/** What the create form starts with, from the approved design. */
+export const DEFAULT_MIN_TEAM_SIZE = 5;
+export const DEFAULT_MAX_TEAM_SIZE = 10;
+/** The engine's default for `teamRules.warnBelow`. */
+const DEFAULT_WARN_BELOW = 5;
 
 /** The swatches on the approved design. */
 export const TEAM_SWATCHES = [
@@ -116,6 +122,32 @@ export function teamCountError(count: number): string | null {
   return null;
 }
 
+export interface TeamSizeErrors {
+  min?: string;
+  max?: string;
+}
+
+/** Checks the two size fields as typed. An empty result means both can be sent. */
+export function validateTeamSizes(min: string, max: string): TeamSizeErrors {
+  const inBounds = (value: string) => {
+    const size = Number(value);
+    return Number.isInteger(size) && size >= TEAM_SIZE_LOWEST && size <= TEAM_SIZE_HIGHEST;
+  };
+  const outOfBounds = `Enter a whole number from ${TEAM_SIZE_LOWEST} to ${TEAM_SIZE_HIGHEST}.`;
+  const errors: TeamSizeErrors = {};
+  if (!inBounds(min)) errors.min = outOfBounds;
+  if (!inBounds(max)) errors.max = outOfBounds;
+  if (!errors.min && !errors.max && Number(min) > Number(max)) {
+    errors.max = "The biggest team can't be smaller than the smallest team.";
+  }
+  return errors;
+}
+
+/** `"5 to 10"`, or `"5"` when both are the same. */
+export function teamSizeRange(min: number, max: number): string {
+  return min === max ? `${min}` : `${min} to ${max}`;
+}
+
 export function toTeamInputs(drafts: readonly TeamDraft[]): TeamInput[] {
   return drafts.map(({ name, colour }) => ({ name: name.trim(), colour }));
 }
@@ -159,12 +191,18 @@ export function parseTeamSizes(value: unknown): Record<string, number> {
 export interface TeamSizeRules {
   minSize: number | null;
   maxSize: number | null;
+  /** Advice only: a team with fewer players than this is worth a warning. */
+  warnBelow: number;
 }
 
 export function parseTeamSizeRules(value: unknown): TeamSizeRules {
   const rules = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   const positive = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null);
-  return { minSize: positive(rules.minSize), maxSize: positive(rules.maxSize) };
+  return {
+    minSize: positive(rules.minSize),
+    maxSize: positive(rules.maxSize),
+    warnBelow: positive(rules.warnBelow) ?? DEFAULT_WARN_BELOW,
+  };
 }
 
 /** Teams accept players before the start and on day 1 in the competition's own

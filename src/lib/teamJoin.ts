@@ -81,7 +81,7 @@ export function findJoinedTeam(
 export function toJoinableTeams(
   teams: readonly CompetitionTeam[],
   sizes: Readonly<Record<string, number>>,
-  rules: TeamSizeRules,
+  rules: Pick<TeamSizeRules, "minSize" | "maxSize">,
 ): JoinableTeam[] {
   return teams.map((team) => {
     const members = sizes[team.id] ?? null;

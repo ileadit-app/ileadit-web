@@ -3,17 +3,21 @@
 import { useEffect, useId, useRef } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { FieldError } from "@/components/auth/formFields";
-import { TextField } from "@/components/forms/fields";
+import { NumberField, TextField } from "@/components/forms/fields";
 import { SECONDARY_BUTTON_LIGHT_CLASSNAME } from "@/components/ui/buttonStyles";
 import {
   MAX_TEAMS,
   MIN_TEAMS,
-  TEAM_LIMITS_TEXT,
   TEAM_NAME_MAX_LENGTH,
+  TEAM_SIZE_HIGHEST,
+  TEAM_SIZE_LOWEST,
   TEAM_SWATCHES,
   nextTeamColour,
   teamNameLength,
+  teamSizeRange,
+  validateTeamSizes,
   type TeamDraft,
+  type TeamSizeErrors,
 } from "@/lib/teams";
 
 export type CompetitionFormat = "individual" | "teams";
@@ -61,6 +65,40 @@ export function CompetitionFormatField({
           </label>
         ))}
       </div>
+    </fieldset>
+  );
+}
+
+/** The smallest and biggest team, as typed. Like the teams themselves, these are
+ * fixed once the competition is created. */
+export function TeamSizeFields({
+  min,
+  max,
+  onMinChange,
+  onMaxChange,
+  errors,
+  disabled,
+}: {
+  min: string;
+  max: string;
+  onMinChange: (value: string) => void;
+  onMaxChange: (value: string) => void;
+  errors: TeamSizeErrors;
+  disabled?: boolean;
+}) {
+  const valid = Object.keys(validateTeamSizes(min, max)).length === 0;
+  const limits = { min: TEAM_SIZE_LOWEST, max: TEAM_SIZE_HIGHEST, disabled, required: true };
+  return (
+    <fieldset className="min-w-0 space-y-4 rounded-2xl border border-border p-4" disabled={disabled}>
+      <legend className="px-1 text-sm font-semibold text-foreground">Team size</legend>
+      <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
+        <NumberField label="Smallest team" value={min} onChange={onMinChange} error={errors.min} {...limits} />
+        <NumberField label="Biggest team" value={max} onChange={onMaxChange} error={errors.max} {...limits} />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {valid ? `Teams are ${teamSizeRange(Number(min), Number(max))} players. ` : null}
+        A team below the smallest size isn&apos;t ranked. A team at the biggest size is full.
+      </p>
     </fieldset>
   );
 }
@@ -115,8 +153,8 @@ export function TeamsEditor({
         Teams ({drafts.length} of {MAX_TEAMS})
       </legend>
       <p className="text-xs text-muted-foreground">
-        {TEAM_LIMITS_TEXT} You can&apos;t change the teams after you create the competition. Each team
-        gets its own invite link. Team competitions can&apos;t have a prize.
+        You can&apos;t change the teams after you create the competition. Each team gets its own
+        invite link. Team competitions can&apos;t have a prize.
       </p>
 
       <ul role="list" className="space-y-3">
