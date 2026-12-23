@@ -11,7 +11,13 @@ import {
   inviteCallableFailureMessage,
   isInvitesClosedFailure,
 } from "@/lib/invites";
-import { areTeamsLocked, findTeamImbalance, teamInviteLabel, type CompetitionTeam } from "@/lib/teams";
+import {
+  areTeamsLocked,
+  findTeamImbalance,
+  teamInviteLabel,
+  teamSizeRange,
+  type CompetitionTeam,
+} from "@/lib/teams";
 import { CopyLinkButton, InvitePanelView, InviteRowQr, useInviteList } from "./InvitePanel";
 
 /**
@@ -44,20 +50,43 @@ export function TeamInvitesPanel({ competition }: { competition: TeamCompetition
 }
 
 function LockedTeams({ competition }: { competition: TeamCompetition }) {
+  // Advice for a game that is still going, so not once it is over.
+  const running = competition.status !== "finalising" && competition.status !== "finished";
   return (
     <TeamsSection>
       <Notice icon={<Lock className="size-5 shrink-0" aria-hidden="true" />} title="Teams are locked">
         Day 1 is over. Names, colours and members can&apos;t change, and invite links are closed.
       </Notice>
       <TeamList competition={competition}>
-        {() => (
-          <p className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-            <Lock className="size-4" aria-hidden="true" />
-            Invite link closed
-          </p>
+        {(team) => (
+          <>
+            {running ? <SmallTeamNote competition={competition} team={team} /> : null}
+            <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+              <Lock className="size-4" aria-hidden="true" />
+              Invite link closed
+            </p>
+          </>
         )}
       </TeamList>
     </TeamsSection>
+  );
+}
+
+/** Advice only: nothing is refused because of it. */
+function SmallTeamNote({ competition, team }: { competition: TeamCompetition; team: CompetitionTeam }) {
+  const { minSize, warnBelow } = competition.teamRules;
+  const joined = competition.teamSizes[team.id];
+  if (joined === undefined || joined >= warnBelow) return null;
+  return (
+    <p className="mt-2 flex items-start gap-2 text-sm text-foreground">
+      <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>
+        <span className="font-bold">Team under {warnBelow}.</span>{" "}
+        {minSize !== null && joined < minSize
+          ? `It isn't ranked, because the smallest team size is ${minSize}.`
+          : "It can still play and be ranked."}
+      </span>
+    </p>
   );
 }
 
@@ -250,41 +279,46 @@ function TeamList({
   competition: TeamCompetition;
   children: (team: CompetitionTeam) => React.ReactNode;
 }) {
-  const { maxSize } = competition.teamRules;
+  const { minSize, maxSize } = competition.teamRules;
   return (
-    <ul role="list" className="mt-4 space-y-3">
-      {competition.teams.map((team) => {
-        const joined = competition.teamSizes[team.id];
-        return (
-          <li
-            key={team.id}
-            data-testid={`team-${team.id}`}
-            className="rounded-2xl border border-border bg-card p-4 sm:p-5"
-          >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  className="size-4 shrink-0 rounded-full border border-muted-foreground"
-                  style={{ backgroundColor: team.colour }}
-                  aria-hidden="true"
-                />
-                <h3 className="min-w-0 text-base font-bold text-foreground [overflow-wrap:anywhere]">
-                  {team.name}
-                </h3>
-              </div>
-              <span className="text-sm text-muted-foreground">
-                {joined === undefined ? "Joined count not available" : `${joined} joined`}
-              </span>
-              {joined !== undefined && maxSize !== null && joined >= maxSize ? (
-                <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground">
-                  Full
+    <>
+      {minSize !== null && maxSize !== null ? (
+        <p className="mt-4 text-sm font-semibold text-foreground">Teams of {teamSizeRange(minSize, maxSize)}</p>
+      ) : null}
+      <ul role="list" className="mt-3 space-y-3">
+        {competition.teams.map((team) => {
+          const joined = competition.teamSizes[team.id];
+          return (
+            <li
+              key={team.id}
+              data-testid={`team-${team.id}`}
+              className="rounded-2xl border border-border bg-card p-4 sm:p-5"
+            >
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className="size-4 shrink-0 rounded-full border border-muted-foreground"
+                    style={{ backgroundColor: team.colour }}
+                    aria-hidden="true"
+                  />
+                  <h3 className="min-w-0 text-base font-bold text-foreground [overflow-wrap:anywhere]">
+                    {team.name}
+                  </h3>
+                </div>
+                <span className="text-sm text-muted-foreground">
+                  {joined === undefined ? "Joined count not available" : `${joined} joined`}
                 </span>
-              ) : null}
-            </div>
-            {children(team)}
-          </li>
-        );
-      })}
-    </ul>
+                {joined !== undefined && maxSize !== null && joined >= maxSize ? (
+                  <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-bold text-muted-foreground">
+                    Full
+                  </span>
+                ) : null}
+              </div>
+              {children(team)}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

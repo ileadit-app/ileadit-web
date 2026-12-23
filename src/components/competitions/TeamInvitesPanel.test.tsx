@@ -34,7 +34,7 @@ const competition = {
     { id: "t2", name: "Ops", colour: "#F8A92F" },
   ],
   teamSizes: { t1: 4, t2: 3 } as Record<string, number>,
-  teamRules: { minSize: 3, maxSize: 50 },
+  teamRules: { minSize: 3, maxSize: 50, warnBelow: 5 },
 };
 
 const invite = (code: string, extra: object = {}) => ({
@@ -206,6 +206,43 @@ describe("TeamInvitesPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
     expect(await screen.findByText("Revoked")).toBeInTheDocument();
     expect(engine.revokeInvite).toHaveBeenCalledWith({ code: "AAAA2222" });
+  });
+
+  it("shows the size limits, and marks a team full at the organiser's own maximum", async () => {
+    render(
+      <TeamInvitesPanel
+        competition={{
+          ...competition,
+          teamSizes: { t1: 10, t2: 9 },
+          teamRules: { minSize: 5, maxSize: 10, warnBelow: 5 },
+        }}
+      />,
+    );
+    await createIn("t1");
+    expect(screen.getByText("Teams of 5 to 10")).toBeInTheDocument();
+    expect(row("t1").getByText("Full")).toBeInTheDocument();
+    expect(row("t2").queryByText("Full")).toBeNull();
+  });
+
+  it("notes a team under 5 only after day 1, and only while the game is on", async () => {
+    const sizes = { t1: 4, t2: 5 };
+    const { rerender } = render(<TeamInvitesPanel competition={{ ...competition, teamSizes: sizes }} />);
+    await createIn("t1");
+    expect(screen.queryByText(/Team under/)).toBeNull();
+
+    const running = { ...competition, status: "active" as const, startDate: "2020-01-04", teamSizes: sizes };
+    rerender(<TeamInvitesPanel competition={running} />);
+    expect(row("t1").getByText("Team under 5.")).toBeInTheDocument();
+    expect(row("t1").getByText(/can still play and be ranked/)).toBeInTheDocument();
+    expect(row("t2").queryByText(/Team under/)).toBeNull();
+
+    rerender(
+      <TeamInvitesPanel competition={{ ...running, teamRules: { minSize: 5, maxSize: 10, warnBelow: 5 } }} />,
+    );
+    expect(row("t1").getByText(/isn't ranked, because the smallest team size is 5/)).toBeInTheDocument();
+
+    rerender(<TeamInvitesPanel competition={{ ...running, status: "finished" }} />);
+    expect(screen.queryByText(/Team under/)).toBeNull();
   });
 
   it("locks instead of creating when the page was left open past day 1", async () => {
