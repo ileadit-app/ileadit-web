@@ -68,7 +68,7 @@ const TEAMS = [
 const competitionDoc = (change = {}) => ({
   name: "Spring Sprint", creatorId: UID, status: "scheduled", timeZone: "Europe/London",
   startDate: "2099-06-01", endDate: "2099-06-14", durationDays: 14, playerCount: 20,
-  teams: TEAMS, teamSizes: { t1: 9, t2: 6, t3: 5 }, teamRules: { minSize: 3, maxSize: 50 },
+  teams: TEAMS, teamSizes: { t1: 10, t2: 6, t3: 4 }, teamRules: { minSize: 5, maxSize: 10, warnBelow: 5 },
   ...change,
 });
 
@@ -218,21 +218,42 @@ async function dotBorders(tag, dots) {
 async function fillBasics(page) {
   await page.getByLabel(/competition name/i).fill("Spring Sprint");
   await page.getByLabel(/^starts/i).fill("2099-06-01T09:00");
-  await page.locator('input[type="checkbox"]').last().check();
+}
+
+/** The engine only accepts teams on an invite-only competition. */
+async function fillTeams(page) {
+  await page.getByRole("radio", { name: "Teams" }).check();
+  await fillBasics(page);
+  await page.getByRole("checkbox", { name: /Invite only/ }).check();
+  await page.getByLabel(/^Team 1 name/).fill("Sales");
 }
 
 async function createWithTeams(browser, width) {
   const tag = `create@${width}`;
   const { context, page, calls, csp } = await open(browser, width);
   await signIn(page, "/competitions/new");
-  await page.getByRole("radio", { name: "Teams" }).check();
-  await fillBasics(page);
-  await page.getByLabel(/^Team 1 name/).fill("Sales");
+  await fillTeams(page);
+  const smallest = page.getByLabel(/^Smallest team/);
+  const biggest = page.getByLabel(/^Biggest team/);
+  check(`${tag}: team sizes start at 5 and 10`,
+    (await smallest.inputValue()) === "5" && (await biggest.inputValue()) === "10" &&
+    (await page.getByText("Teams are 5 to 10 players").isVisible()));
   await page.getByLabel(/^Team 2 name/).fill("sales");
   await page.getByRole("button", { name: "Create competition" }).click();
   check(`${tag}: a duplicate name stops the form`,
     (await page.getByText(/already has this name/).isVisible()) && called(calls, "createCompetition").length === 0);
   await page.getByLabel(/^Team 2 name/).fill("Operations");
+  await smallest.fill("11");
+  await page.getByRole("button", { name: "Create competition" }).click();
+  check(`${tag}: a smallest team above the biggest stops the form`,
+    (await page.getByText("The biggest team can't be smaller than the smallest team.").isVisible()) &&
+    called(calls, "createCompetition").length === 0);
+  await smallest.fill("2");
+  await page.getByRole("button", { name: "Create competition" }).click();
+  check(`${tag}: a size under 3 stops the form`,
+    (await page.getByText("Enter a whole number from 3 to 50.").isVisible()) &&
+    called(calls, "createCompetition").length === 0);
+  await smallest.fill("5");
   await page.getByRole("button", { name: "Add a team" }).click();
   await page.keyboard.type("Design"); // Focus lands on the new name field.
   const third = page.getByRole("listitem").filter({ has: page.getByLabel(/^Team 3 name/) });
@@ -241,12 +262,18 @@ async function createWithTeams(browser, width) {
   await layout(page, tag, csp);
   await shoot(page, page, `create-step-page-${width}`);
   await shoot(page, page.locator("fieldset").filter({ hasText: "Teams (3 of 20)" }).first(), `create-step-${width}`);
+  await shoot(page, page.getByRole("group", { name: "Team size" }), `team-size-${width}`);
+  await smallest.fill("4");
+  await biggest.fill("12");
   await page.getByRole("button", { name: "Create competition" }).click();
   await page.waitForURL(`**/competitions/${CID}`);
   const sent = called(calls, "createCompetition")[0];
   check(`${tag}: sends the teams in order`, JSON.stringify(sent.teams) === JSON.stringify([
     { name: "Sales", colour: "#1F7A46" }, { name: "Operations", colour: "#F8A92F" }, { name: "Design", colour: "#192F5F" },
   ]));
+  check(`${tag}: sends the sizes as numbers, and invite only`,
+    sent.minTeamSize === 4 && sent.maxTeamSize === 12 && sent.inviteOnly === true,
+    JSON.stringify([sent.minTeamSize, sent.maxTeamSize, sent.inviteOnly]));
   await page.getByRole("heading", { name: "Teams", exact: true }).waitFor();
   check(`${tag}: opens the team links next`, true);
   await context.close();
@@ -258,7 +285,12 @@ async function teamLinks(browser, width) {
   await signIn(page, `/competitions/${CID}`);
   const row = (id) => page.getByTestId(`team-${id}`);
   await row("t1").getByText("ileadit.co.uk/invite/SALE2222").waitFor();
-  check(`${tag}: finds the existing link and shows the count`, await row("t1").getByText("9 joined").isVisible());
+  check(`${tag}: finds the existing link and shows the count`, await row("t1").getByText("10 joined").isVisible());
+  check(`${tag}: shows the limits, and only the team of 10 as full`,
+    (await page.getByText("Teams of 5 to 10", { exact: true }).isVisible()) &&
+    (await row("t1").getByText("Full", { exact: true }).isVisible()) &&
+    (await page.getByText("Full", { exact: true }).count()) === 1);
+  check(`${tag}: no small-team note before day 1 is over`, (await page.getByText(/Team under/).count()) === 0);
   await dotBorders(tag, page.locator('[data-testid^="team-"] span[style*="background-color"]'));
   check(`${tag}: shows the balance hint`, await page.getByText("Teams differ in size by more than 2").isVisible());
   await row("t2").getByRole("button", { name: /Create invite link/ }).dblclick();
@@ -278,6 +310,21 @@ async function teamLinks(browser, width) {
   await layout(page, tag, csp);
   await shoot(page, page.locator('section[aria-labelledby="teams-panel-heading"]'), `team-panel-${width}`);
   await shoot(page, page, `team-panel-page-${width}`);
+  await context.close();
+}
+
+async function refusedSizes(browser) {
+  const { context, page } = await open(browser, 390, {
+    refuse: (name) =>
+      name === "createCompetition" ? { status: "INVALID_ARGUMENT", details: { reason: "bad-team-size" } } : null,
+  });
+  await signIn(page, "/competitions/new");
+  await fillTeams(page);
+  await page.getByLabel(/^Team 2 name/).fill("Operations");
+  await page.getByRole("button", { name: "Create competition" }).click();
+  await page.getByText(/^Check the team sizes\./).waitFor();
+  check("bad-size@390: says what to change, in plain words",
+    (await page.getByText(/engine text|bad-team-size/).count()) === 0);
   await context.close();
 }
 
@@ -317,6 +364,9 @@ async function locked(browser, width) {
   await page.getByText("SALE-2222").waitFor();
   check(`${tag}: keeps the link's use count and Revoke`,
     (await page.getByText("9 joins").isVisible()) && (await page.getByRole("button", { name: "Revoke" }).isVisible()));
+  check(`${tag}: notes the team under 5, and no other`,
+    (await page.getByTestId("team-t3").getByText("Team under 5.").isVisible()) &&
+    (await page.getByText(/Team under/).count()) === 1);
   check(`${tag}: no create, copy or QR buttons`,
     (await page.getByRole("button", { name: /invite link|Copy link|QR code/ }).count()) === 0);
   await layout(page, tag, csp);
@@ -331,9 +381,11 @@ async function flagOff(browser) {
   await form.page.getByLabel(/competition name/i).waitFor();
   check("flag off: no team choice on the form", (await form.page.getByText("Who competes?").count()) === 0);
   await fillBasics(form.page);
+  await form.page.locator('input[type="checkbox"]').last().check(); // The visibility confirm.
   await form.page.getByRole("button", { name: "Create competition" }).click();
   await form.page.waitForURL("**/dashboard");
-  check("flag off: sends no teams", !("teams" in called(form.calls, "createCompetition")[0]));
+  check("flag off: sends no teams or sizes",
+    !Object.keys(called(form.calls, "createCompetition")[0]).some((key) => /team/i.test(key)));
   await form.context.close();
   const detail = await open(browser, 1440);
   await signIn(detail.page, `/competitions/${CID}`);
@@ -352,6 +404,7 @@ async function flagOff(browser) {
         await teamLinks(browser, width);
         await locked(browser, width);
       }
+      await refusedSizes(browser);
       await refusedLink(browser);
       await closedByEngine(browser);
     } else {
